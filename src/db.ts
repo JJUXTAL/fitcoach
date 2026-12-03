@@ -24,6 +24,7 @@ export interface Settings {
   // Trainer
   planAdjustMode: 'vorschlag' | 'automatisch' | 'aus'
   aiEnabled: boolean
+  intervalsZwift: boolean // Rad-Einheiten an Intervals.icu (→ Zwift) senden
   // Kalender
   calendarExport: boolean
   // Anzeige
@@ -50,6 +51,7 @@ export const defaultSettings: Settings = {
   sports: { rennrad: true, gravel: true, mtb: true, rolle: true, laufen: true, studio: true, matte: true },
   planAdjustMode: 'vorschlag',
   aiEnabled: false,
+  intervalsZwift: false,
   calendarExport: true,
   theme: 'auto',
   accent: '#f5365c',

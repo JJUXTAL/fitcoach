@@ -7,6 +7,7 @@
 // POST { action: 'disconnect' }           Verbindung trennen
 // POST { action: 'intervals-status' }     ist Intervals.icu eingerichtet?
 // POST { action: 'intervals-sync', days } Wellness-Werte (HRV, Ruhepuls, Schlaf …) der letzten n Tage holen
+// POST { action: 'intervals-plan', workouts, from, to } Rad-Einheiten des Plans in den Intervals.icu-Kalender (→ Zwift)
 // GET  ?action=ics&token=…              Kalender-Abo (Trainingsplan) für Outlook & Co.
 // POST { action: 'chat-status' }          ist der Analyse-Chat eingerichtet?
 // POST { action: 'chat', messages, context } Frage an Claude zu den eigenen Trainingsdaten
@@ -59,6 +60,7 @@ Deno.serve(async (req) => {
     if (String(body.action).startsWith('intervals-')) {
       if (body.action === 'intervals-status') return json(await intervalsStatus())
       if (body.action === 'intervals-sync') return json(await intervalsSync(db, uid, Number(body.days) || 14))
+      if (body.action === 'intervals-plan') return json(await intervalsPlan(body.workouts, String(body.from ?? ''), String(body.to ?? '')))
     }
     if (body.action === 'chat-status') return json({ configured: !!ANTHROPIC_KEY })
     if (body.action === 'chat') return json(await chat(body.messages, body.context))
@@ -281,6 +283,60 @@ async function intervalsSync(db: SupabaseClient, uid: string, days: number) {
     if (error) throw new Error(error.message)
   }
   return { configured: true, imported: records.length, lastSync: new Date().toISOString() }
+}
+
+/* ---------------- Trainingsplan → Intervals.icu → Zwift ---------------- */
+
+const EXT_PREFIX = 'fitcoach-'
+const isDay = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d)
+
+// Rad-Einheiten als geplante Indoor-Workouts anlegen/aktualisieren (Schlüssel: external_id),
+// nicht mehr geplante FitCoach-Workouts im Zeitraum entfernen. Intervals.icu überträgt die
+// nächsten 7 Tage an Zwift (Einstellung „Zwift“ in Intervals.icu verbinden).
+async function intervalsPlan(workouts: unknown, from: string, to: string) {
+  if (!INTERVALS_KEY) return { configured: false }
+  if (!Array.isArray(workouts) || !isDay(from) || !isDay(to)) throw new Error('Ungültige Plandaten')
+  const base = `https://intervals.icu/api/v1/athlete/${INTERVALS_ATHLETE}`
+  // deno-lint-ignore no-explicit-any
+  const events = workouts.slice(0, 60).map((w: any) => {
+    if (!isDay(String(w.date)) || typeof w.zwo !== 'string') throw new Error('Ungültige Einheit')
+    const time = /^\d{2}:\d{2}$/.test(String(w.time)) ? w.time : '18:00'
+    return {
+      category: 'WORKOUT',
+      start_date_local: `${w.date}T${time}:00`,
+      type: 'VirtualRide',
+      indoor: true,
+      name: String(w.name ?? 'FitCoach').slice(0, 120),
+      description: String(w.description ?? '').slice(0, 4000),
+      moving_time: Math.round(Number(w.minutes) || 60) * 60,
+      external_id: EXT_PREFIX + String(w.id),
+      filename: `${String(w.id).replace(/[^a-zA-Z0-9-]/g, '')}.zwo`,
+      file_contents: w.zwo.slice(0, 100_000),
+    }
+  })
+  if (events.length) {
+    const res = await fetch(`${base}/events/bulk?upsert=true`, {
+      method: 'POST',
+      headers: { ...icuHeaders(), 'content-type': 'application/json' },
+      body: JSON.stringify(events),
+    })
+    if (!res.ok) throw new Error(`Intervals.icu-Fehler ${res.status}: ${(await res.text()).slice(0, 300)}`)
+  }
+  // veraltete FitCoach-Workouts im Zeitraum löschen
+  const keep = new Set(events.map((e) => e.external_id))
+  let removed = 0
+  const list = await fetch(`${base}/events?oldest=${from}&newest=${to}`, { headers: icuHeaders() })
+  if (list.ok) {
+    const existing = await list.json()
+    for (const ev of Array.isArray(existing) ? existing : []) {
+      const ext = String(ev?.external_id ?? '')
+      if (ext.startsWith(EXT_PREFIX) && !keep.has(ext) && ev.id) {
+        const del = await fetch(`${base}/events/${ev.id}`, { method: 'DELETE', headers: icuHeaders() })
+        if (del.ok) removed++
+      }
+    }
+  }
+  return { configured: true, sent: events.length, removed, at: new Date().toISOString() }
 }
 
 /* ---------------- Analyse-Chat (Claude) ---------------- */
