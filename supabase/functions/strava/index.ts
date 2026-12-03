@@ -99,12 +99,13 @@ async function callback(url: URL): Promise<Response> {
   return page('Strava verbunden ✓', 'Du kannst dieses Fenster schließen und zu FitCoach zurückkehren. Deine Aktivitäten werden jetzt importiert.', true)
 }
 
+// Supabase liefert HTML aus Edge Functions nur als Text aus – deshalb Weiterleitung zur Ergebnisseite der App
 function page(title: string, text: string, ok: boolean): Response {
-  const back = APP_URL ? `<a href="${APP_URL}" style="display:inline-block;margin-top:20px;padding:12px 20px;border-radius:12px;background:#f5365c;color:#fff;text-decoration:none;font-weight:600">Zurück zu FitCoach</a>` : ''
-  const html = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title}</title></head><body style="font-family:-apple-system,system-ui,sans-serif;display:flex;min-height:90vh;align-items:center;justify-content:center;text-align:center;padding:24px;background:#f2f3f7;color:#12141a">
-<div style="max-width:420px"><div style="font-size:48px">${ok ? '✅' : '⚠️'}</div><h1 style="font-size:22px">${title}</h1><p style="color:#5b6170;line-height:1.5">${text}</p>${back}</div></body></html>`
-  return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } })
+  if (APP_URL) {
+    const target = `${APP_URL.replace(/#.*$/, '').replace(/\/?$/, '/')}#/strava-ergebnis?` + new URLSearchParams({ ok: ok ? '1' : '0', title, text })
+    return new Response(null, { status: 302, headers: { Location: target } })
+  }
+  return new Response(`${title}\n\n${text}`, { status: 200, headers: { 'content-type': 'text/plain; charset=utf-8' } })
 }
 
 /* ---------------- Status / Trennen ---------------- */

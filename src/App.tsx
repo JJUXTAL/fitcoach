@@ -12,6 +12,7 @@ import Checklists from './pages/Checklists'
 import ChecklistRunPage from './pages/ChecklistRun'
 import ChecklistEdit from './pages/ChecklistEdit'
 import SettingsPage from './pages/Settings'
+import StravaResult from './pages/StravaResult'
 
 function useTheme(theme: 'auto' | 'hell' | 'dunkel', accent: string) {
   useEffect(() => {
@@ -46,6 +47,7 @@ export default function App() {
         <Route path="/checklisten/:id" element={<ChecklistRunPage />} />
         <Route path="/checklisten/:id/bearbeiten" element={<ChecklistEdit />} />
         <Route path="/einstellungen" element={<SettingsPage />} />
+        <Route path="/strava-ergebnis" element={<StravaResult />} />
       </Routes>
       <TabBar />
     </div>
