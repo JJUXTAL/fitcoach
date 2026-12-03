@@ -315,7 +315,7 @@ export default function SettingsPage() {
         }}
       />
 
-      <p className="pt-2 text-center text-xs text-ink3">FitCoach · Version 0.7.7</p>
+      <p className="pt-2 text-center text-xs text-ink3">FitCoach · Version 0.8.0</p>
       <ViewportLine />
 
       {msg && (
