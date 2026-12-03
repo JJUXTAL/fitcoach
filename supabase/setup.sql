@@ -25,6 +25,10 @@ drop trigger if exists records_touch on public.records;
 create trigger records_touch before insert or update on public.records
 for each row execute function public.records_touch();
 
+-- Zugriff für angemeldete Nutzer (neuere Supabase-Projekte vergeben das nicht automatisch)
+grant usage on schema public to authenticated;
+grant select, insert, update on table public.records to authenticated;
+
 -- Jede Person sieht und ändert nur ihre eigenen Daten
 alter table public.records enable row level security;
 
