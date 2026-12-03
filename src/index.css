@@ -56,11 +56,14 @@ body {
   overflow: hidden;
 }
 
-/* App-Rahmen: füllt den Bildschirm, gescrollt wird nur <main> */
+/* App-Rahmen: füllt den Bildschirm, gescrollt wird nur <main>.
+   Bewusst ohne 100dvh – das ist in der iOS-Home-Bildschirm-App um die Statusleiste zu kurz. */
 .app-shell {
   position: fixed;
-  inset: 0;
-  height: 100dvh;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
 }
 
 body {
