@@ -1,0 +1,99 @@
+import { db, type Settings } from '../db'
+import { age, isoDay } from './format'
+import { CATEGORIES, loadSeries, toSessions } from './load'
+import { computeRecovery } from './recovery'
+import { sportLabel } from './sports'
+
+const r1 = (n: number | null | undefined) => (n == null ? null : Math.round(n * 10) / 10)
+
+/**
+ * Stellt die eigenen Daten kompakt für den Analyse-Chat zusammen.
+ * Tabellen werden als Spalten + Zeilen übergeben, das spart Platz.
+ */
+export async function buildChatContext(s: Settings): Promise<string> {
+  const [acts, weights, wellness, goals] = await Promise.all([
+    db.activities.toArray(),
+    db.weights.orderBy('date').toArray(),
+    db.wellness.orderBy('date').toArray(),
+    db.goals.toArray(),
+  ])
+  const sessions = toSessions(acts, s).sort((a, b) => a.date - b.date)
+  const cut = Date.now() - 730 * 864e5
+  const recent = sessions.filter((x) => x.date >= cut)
+  const older = sessions.filter((x) => x.date < cut)
+
+  // ältere Einheiten nur als Monatssummen
+  const monthly = new Map<string, Record<string, number>>()
+  for (const x of older) {
+    const m = isoDay(new Date(x.date)).slice(0, 7)
+    const row = monthly.get(m) ?? { einheiten: 0, stunden: 0, km: 0, tss: 0 }
+    row.einheiten++
+    row.stunden += x.seconds / 3600
+    row.km += (x.distanceM ?? 0) / 1000
+    row.tss += x.tss
+    monthly.set(m, row)
+  }
+
+  const load = loadSeries(sessions, 180).filter((_, i, a) => i % 7 === (a.length - 1) % 7)
+  const rec = computeRecovery(wellness)
+  const wellCut = isoDay(new Date(Date.now() - 180 * 864e5))
+
+  return JSON.stringify({
+    heute: isoDay(),
+    profil: {
+      alter: age(s.birthDate),
+      geschlecht: s.sex,
+      groesseCm: s.heightCm,
+      ftpWatt: s.ftp,
+      maxPuls: s.maxHr,
+      ruhepuls: s.restHr,
+      laktatschwellePuls: s.lthr,
+      schwellenPaceLaufen: s.runThresholdPace || null,
+      zeitProWocheStunden: s.weeklyHours,
+      trainingstage: ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].filter((_, i) => s.trainingDays[i]),
+      sportarten: Object.entries(s.sports).filter(([, v]) => v).map(([k]) => k),
+    },
+    ziele: goals.filter((g) => g.active).map((g) => ({ titel: g.title, schwerpunkt: g.focus, prioritaet: g.priority, termin: g.eventDate ?? null, notiz: g.notes ?? null })),
+    kategorien: CATEGORIES.map((c) => `${c.key} = ${c.label}`),
+    trainings: {
+      hinweis: 'Einheiten der letzten 2 Jahre aus Strava. tssMethode: L = Leistung, P = Puls, S = Schätzung über die Dauer.',
+      spalten: ['datum', 'uhrzeit', 'sport', 'kategorie', 'name', 'minuten', 'km', 'hm', 'puls', 'watt', 'np', 'tss', 'tssMethode'],
+      zeilen: recent.map((x) => {
+        const d = new Date(x.date)
+        return [
+          isoDay(d),
+          `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`,
+          sportLabel(x.type),
+          x.category,
+          x.name,
+          Math.round(x.seconds / 60),
+          x.distanceM ? r1(x.distanceM / 1000) : null,
+          x.elevationM ? Math.round(x.elevationM) : null,
+          x.avgHr ? Math.round(x.avgHr) : null,
+          x.avgPower ? Math.round(x.avgPower) : null,
+          x.normPower ? Math.round(x.normPower) : null,
+          x.tss,
+          x.tssMethod[0],
+        ]
+      }),
+    },
+    trainingsAelterMonatssummen: [...monthly.entries()].map(([monat, v]) => ({ monat, einheiten: v.einheiten, stunden: r1(v.stunden), km: Math.round(v.km), tss: Math.round(v.tss) })),
+    belastungWoechentlich: {
+      hinweis: 'Fitness (CTL), Ermüdung (ATL), Form (TSB), jeweils am Stichtag, letzte 180 Tage',
+      spalten: ['datum', 'fitness', 'ermuedung', 'form'],
+      zeilen: load.map((p) => [p.day, r1(p.ctl), r1(p.atl), r1(p.tsb)]),
+    },
+    koerper: {
+      spalten: ['datum', 'gewichtKg', 'koerperfettProzent', 'muskelProzent', 'wasserProzent'],
+      zeilen: weights.map((w) => [w.date, w.weightKg, w.bodyFatPct ?? null, w.musclePct ?? null, w.waterPct ?? null]),
+    },
+    erholung: {
+      hinweis: 'Tageswerte aus Intervals.icu (Garmin), letzte 180 Tage',
+      spalten: ['datum', 'ruhepuls', 'hrv', 'schlafStunden', 'schlafScore', 'schritte', 'vo2max', 'stress', 'bereitschaft'],
+      zeilen: wellness
+        .filter((w) => w.date >= wellCut)
+        .map((w) => [w.date, w.restingHR ?? null, w.hrv ?? null, w.sleepSecs ? r1(w.sleepSecs / 3600) : null, w.sleepScore ?? null, w.steps ?? null, w.vo2max ?? null, w.stress ?? null, w.readiness ?? null]),
+    },
+    erholungswertHeute: rec ? { datum: rec.date, wert: rec.score, einordnung: rec.label, gruende: rec.reasons } : null,
+  })
+}

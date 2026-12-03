@@ -202,7 +202,7 @@ export default function SettingsPage() {
             ]}
           />
         </div>
-        <Line label="KI-Chat" sub="optional, später – benötigt eigenen API-Schlüssel">
+        <Line label="KI-Chat" sub="Analyse-Chat unter Analytics – benötigt ANTHROPIC_API_KEY in Supabase">
           <Toggle checked={s.aiEnabled} onChange={(v) => set({ aiEnabled: v })} label="KI-Chat" />
         </Line>
         <Line label="Trainings in Kalender exportieren" sub="Kalender-Abo, ab Phase 4">
@@ -312,7 +312,7 @@ export default function SettingsPage() {
         }}
       />
 
-      <p className="pt-2 text-center text-xs text-ink3">FitCoach · Version 0.4.4</p>
+      <p className="pt-2 text-center text-xs text-ink3">FitCoach · Version 0.5.0</p>
 
       {msg && (
         <div className="animate-pop fixed inset-x-0 bottom-24 z-50 mx-auto w-fit rounded-full bg-ink px-4 py-2 text-sm font-medium text-bg shadow-lg">{msg}</div>

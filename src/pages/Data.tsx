@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Plus, Scale, Activity as ActivityIcon, Trash2, RefreshCw, CalendarRange, Upload, HeartPulse } from 'lucide-react'
+import { Plus, SquarePen, Scale, Activity as ActivityIcon, Trash2, RefreshCw, CalendarRange, Upload, HeartPulse } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { db, newId, type WeightEntry, type Wellness } from '../db'
 import { fmtDate, fmtDuration, fmtHours, fmtNum, isoDay, fmtTime, startOfWeek, toDate } from '../lib/format'
@@ -17,8 +17,10 @@ import { bmi } from '../lib/zones'
 import { Button, Card, Empty, Field, IconButton, Input, Page, Segmented, SectionTitle, Sheet } from '../components/ui'
 import { WeightChart } from '../components/WeightChart'
 import { sportLabel } from '../lib/sports'
+import { AnalyticsChat } from './AnalyticsChat'
+import { clearChat } from '../lib/chat'
 
-type Tab = 'trainings' | 'koerper' | 'wellness'
+type Tab = 'trainings' | 'koerper' | 'wellness' | 'chat'
 
 export default function Data() {
   const [params] = useSearchParams()
@@ -32,6 +34,15 @@ export default function Data() {
           <IconButton onClick={() => setAdding(true)} aria-label="Gewicht eintragen">
             <Plus size={20} />
           </IconButton>
+        ) : tab === 'chat' ? (
+          <IconButton
+            onClick={() => {
+              if (confirm('Neuen Chat beginnen? Der bisherige Verlauf wird gelöscht.')) clearChat()
+            }}
+            aria-label="Neuer Chat"
+          >
+            <SquarePen size={18} />
+          </IconButton>
         ) : undefined
       }
     >
@@ -42,9 +53,10 @@ export default function Data() {
           { value: 'trainings', label: 'Trainings' },
           { value: 'koerper', label: 'Körper' },
           { value: 'wellness', label: 'Erholung' },
+          { value: 'chat', label: 'Chat' },
         ]}
       />
-      {tab === 'trainings' ? <Trainings /> : tab === 'koerper' ? <Body adding={adding} setAdding={setAdding} /> : <WellnessView />}
+      {tab === 'trainings' ? <Trainings /> : tab === 'koerper' ? <Body adding={adding} setAdding={setAdding} /> : tab === 'wellness' ? <WellnessView /> : <AnalyticsChat />}
     </Page>
   )
 }

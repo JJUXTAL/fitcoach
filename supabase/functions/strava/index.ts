@@ -7,12 +7,16 @@
 // POST { action: 'disconnect' }           Verbindung trennen
 // POST { action: 'intervals-status' }     ist Intervals.icu eingerichtet?
 // POST { action: 'intervals-sync', days } Wellness-Werte (HRV, Ruhepuls, Schlaf …) der letzten n Tage holen
+// POST { action: 'chat-status' }          ist der Analyse-Chat eingerichtet?
+// POST { action: 'chat', messages, context } Frage an Claude zu den eigenen Trainingsdaten
 //
 // Benötigte Secrets (Edge Functions → Secrets): STRAVA_CLIENT_ID, STRAVA_CLIENT_SECRET, APP_URL
 // Für Intervals.icu: INTERVALS_API_KEY (optional INTERVALS_ATHLETE_ID, Standard: Konto des Schlüssels)
+// Für den Analyse-Chat: ANTHROPIC_API_KEY (API-Schlüssel aus der Claude Console, wird nach Nutzung abgerechnet)
 // Einstellung der Funktion: „Verify JWT“ AUS (die Funktion prüft das Login selbst).
 
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
+import Anthropic from 'npm:@anthropic-ai/sdk'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SERVICE_KEY = Deno.env.get('SERVICE_KEY') || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || Deno.env.get('SUPABASE_SECRET_KEY') || ''
@@ -21,6 +25,7 @@ const CLIENT_SECRET = Deno.env.get('STRAVA_CLIENT_SECRET') ?? ''
 const APP_URL = Deno.env.get('APP_URL') ?? ''
 const INTERVALS_KEY = Deno.env.get('INTERVALS_API_KEY') ?? ''
 const INTERVALS_ATHLETE = Deno.env.get('INTERVALS_ATHLETE_ID') || '0'
+const ANTHROPIC_KEY = Deno.env.get('ANTHROPIC_API_KEY') ?? ''
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -53,6 +58,8 @@ Deno.serve(async (req) => {
       if (body.action === 'intervals-status') return json(await intervalsStatus())
       if (body.action === 'intervals-sync') return json(await intervalsSync(db, uid, Number(body.days) || 14))
     }
+    if (body.action === 'chat-status') return json({ configured: !!ANTHROPIC_KEY })
+    if (body.action === 'chat') return json(await chat(body.messages, body.context))
     if (!CLIENT_ID || !CLIENT_SECRET) return json({ error: 'Secrets STRAVA_CLIENT_ID / STRAVA_CLIENT_SECRET fehlen in Supabase' }, 500)
     switch (body.action) {
       case 'status':
@@ -272,4 +279,72 @@ async function intervalsSync(db: SupabaseClient, uid: string, days: number) {
     if (error) throw new Error(error.message)
   }
   return { configured: true, imported: records.length, lastSync: new Date().toISOString() }
+}
+
+/* ---------------- Analyse-Chat (Claude) ---------------- */
+
+const CHAT_PROMPT = `Du bist der Analyse-Assistent der Fitness-App FitCoach. Du beantwortest Fragen zu den Trainings-, Körper- und Erholungsdaten des Nutzers.
+
+Regeln:
+- Antworte auf Deutsch, knapp und konkret, mit Zahlen aus den Daten (km, kg, Stunden, Watt, Puls).
+- Stütze dich nur auf die Daten unten. Fehlt etwas für eine Antwort, sag es offen, statt zu raten.
+- Rechne selbst nach (Summen, Durchschnitte, Vergleiche von Zeiträumen) und nenne den Zeitraum, auf den du dich beziehst.
+- Gib bei Bedarf eine kurze Einschätzung oder Empfehlung, aber keine medizinischen Diagnosen.
+- Formatierung: kurze Absätze, Aufzählungen oder kleine Markdown-Tabellen, wenn sie helfen. Keine Überschriften über eine einzelne Zeile hinaus.
+
+Begriffe: TSS = Trainingsbelastung einer Einheit; Fitness (CTL, 42 Tage), Ermüdung (ATL, 7 Tage), Form (TSB = CTL − ATL). Checklisten gehören nicht zur Trainingsstatistik.`
+
+type ChatMsg = { role: 'user' | 'assistant'; content: string }
+
+async function chat(messages: unknown, context: unknown) {
+  if (!ANTHROPIC_KEY) throw new Error('Analyse-Chat ist nicht eingerichtet: Secret ANTHROPIC_API_KEY in Supabase fehlt.')
+  if (!Array.isArray(messages) || messages.length === 0) throw new Error('Keine Frage übergeben')
+  const msgs: ChatMsg[] = messages
+    .filter((m: any) => (m?.role === 'user' || m?.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
+    .slice(-30)
+    .map((m: any) => ({ role: m.role, content: String(m.content).slice(0, 8000) }))
+  if (msgs.length === 0 || msgs[msgs.length - 1].role !== 'user') throw new Error('Die letzte Nachricht muss eine Frage sein')
+  const data = typeof context === 'string' ? context.slice(0, 400_000) : ''
+
+  const client = new Anthropic({ apiKey: ANTHROPIC_KEY })
+  try {
+    // deno-lint-ignore no-explicit-any
+    const params: any = {
+      model: 'claude-opus-5-5',
+      max_tokens: 16000,
+      output_config: { effort: 'medium' },
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      cache_control: { type: 'ephemeral' },
+      system: [
+        { type: 'text', text: CHAT_PROMPT },
+        { type: 'text', text: `Daten des Nutzers (JSON):\n${data}` },
+      ],
+      messages: msgs,
+    }
+    const res = await client.beta.messages.create(params)
+    if (res.stop_reason === 'refusal') return { answer: 'Diese Frage kann ich leider nicht beantworten.', usage: res.usage }
+    const answer = res.content
+      .filter((b: any) => b.type === 'text')
+      .map((b: any) => b.text)
+      .join('\n')
+      .trim()
+    return {
+      answer: answer || 'Keine Antwort erhalten.',
+      truncated: res.stop_reason === 'max_tokens',
+      usage: {
+        input: res.usage.input_tokens,
+        cacheRead: res.usage.cache_read_input_tokens ?? 0,
+        cacheWrite: res.usage.cache_creation_input_tokens ?? 0,
+        output: res.usage.output_tokens,
+      },
+    }
+  } catch (e) {
+    if (e instanceof Anthropic.AuthenticationError) throw new Error('API-Schlüssel für Claude ist ungültig (ANTHROPIC_API_KEY prüfen).')
+    if (e instanceof Anthropic.PermissionDeniedError) throw new Error('Der Claude-API-Schlüssel hat keine Berechtigung (Guthaben/Abrechnung in der Claude Console prüfen).')
+    if (e instanceof Anthropic.RateLimitError) throw new Error('Zu viele Anfragen – bitte kurz warten.')
+    if (e instanceof Anthropic.BadRequestError) throw new Error(`Claude-Anfrage abgelehnt: ${e.message}`)
+    if (e instanceof Anthropic.APIError) throw new Error(`Claude-Fehler ${e.status}: ${e.message}`)
+    throw e
+  }
 }
