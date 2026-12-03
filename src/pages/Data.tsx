@@ -10,7 +10,8 @@ import { importMeasurements, parseScaleCsv, type CsvPreview } from '../lib/csvIm
 import { computeRecovery } from '../lib/recovery'
 import { RecoveryCard } from '../components/RecoveryCard'
 import { WellnessChart } from '../components/WellnessCharts'
-import { useIntervals } from '../lib/intervals'
+import { syncIntervalsNow, useIntervals } from '../lib/intervals'
+import { useSyncStatus } from '../lib/sync'
 import { useSettings } from '../lib/settings'
 import { bmi } from '../lib/zones'
 import { Button, Card, Empty, Field, IconButton, Input, Page, Segmented, SectionTitle, Sheet } from '../components/ui'
@@ -553,6 +554,8 @@ function WellnessView() {
   if (!all) return null
   if (all.length === 0) {
     return (
+      <>
+      <IntervalsSyncRow />
       <Empty
         icon={<HeartPulse size={40} />}
         title="Noch keine Erholungswerte"
@@ -563,6 +566,7 @@ function WellnessView() {
         }
         action={!st.connected ? <Button onClick={() => nav('/einstellungen')}>Zu den Einstellungen</Button> : undefined}
       />
+      </>
     )
   }
   const from = range === 'all' ? '' : isoDay(new Date(Date.now() - Number(range) * 86400000))
@@ -574,6 +578,7 @@ function WellnessView() {
 
   return (
     <>
+      <IntervalsSyncRow />
       {rec && <RecoveryCard r={rec} />}
       <Segmented<Range>
         value={range}
@@ -639,5 +644,41 @@ function WellnessView() {
       </div>
       <p className="px-1 text-xs text-ink3">Die Erholungs-Einschätzung ist eine Orientierung aus HRV, Ruhepuls und Schlaf im Vergleich zu deinen eigenen Werten – keine medizinische Bewertung.</p>
     </>
+  )
+}
+
+/** Schmale Statuszeile mit Sync-Knopf für Intervals.icu */
+function IntervalsSyncRow() {
+  const st = useIntervals()
+  const sync = useSyncStatus()
+  const [busy, setBusy] = useState(false)
+  if (!sync.session) return null
+  const last = st.lastSync ? `${fmtDate(Date.parse(st.lastSync))}, ${fmtTime(Date.parse(st.lastSync))}` : null
+  const running = busy || st.busy
+  return (
+    <div className="flex items-center gap-2 px-1 text-[13px] text-ink3">
+      <HeartPulse className="shrink-0 text-accent" size={15} />
+      <span className="min-w-0 flex-1 truncate">
+        {running ? 'Intervals.icu wird synchronisiert …' : st.error ? <span className="text-red-500">{st.error}</span> : `Intervals.icu · zuletzt ${last ?? '–'}`}
+      </span>
+      <button
+        type="button"
+        aria-label="Intervals.icu jetzt synchronisieren"
+        disabled={running}
+        onClick={async () => {
+          setBusy(true)
+          try {
+            await syncIntervalsNow(14)
+          } catch {
+            /* Fehler steht in der Statuszeile */
+          } finally {
+            setBusy(false)
+          }
+        }}
+        className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-card2 text-ink2 active:opacity-70 disabled:opacity-40"
+      >
+        <RefreshCw size={14} className={running ? 'animate-spin' : ''} />
+      </button>
+    </div>
   )
 }

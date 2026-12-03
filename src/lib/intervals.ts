@@ -75,3 +75,26 @@ export function startIntervalsAutoImport() {
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && autoImport())
   setInterval(autoImport, AUTO_INTERVAL)
 }
+
+/** Manuelle Sync-Anforderung: Verbindung prüfen und die letzten `days` Tage importieren */
+export async function syncIntervalsNow(days = 14) {
+  await setState({ busy: true, error: null })
+  let s: IntervalsState
+  try {
+    s = await refreshIntervalsStatus()
+  } catch (e) {
+    await setState({ busy: false, error: (e as Error).message })
+    throw e
+  }
+  if (!s.configured) {
+    const msg = 'Intervals.icu ist noch nicht eingerichtet: Secret INTERVALS_API_KEY in Supabase fehlt.'
+    await setState({ busy: false, error: msg })
+    throw new Error(msg)
+  }
+  if (!s.connected) {
+    const msg = s.error ?? 'Intervals.icu nicht erreichbar – API-Schlüssel und Athlete-ID prüfen.'
+    await setState({ busy: false, error: msg })
+    throw new Error(msg)
+  }
+  return importWellness(days)
+}

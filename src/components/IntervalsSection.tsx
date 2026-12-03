@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { HeartPulse, RefreshCw, History } from 'lucide-react'
-import { importWellness, refreshIntervalsStatus, useIntervals } from '../lib/intervals'
+import { refreshIntervalsStatus, syncIntervalsNow, useIntervals } from '../lib/intervals'
 import { useSyncStatus } from '../lib/sync'
 import { fmtDate, fmtTime } from '../lib/format'
 import { SectionTitle } from './ui'
@@ -51,19 +51,19 @@ export default function IntervalsSection() {
               <div className="text-xs text-ink3">{status}</div>
             </div>
           </div>
-          {sync.session && st.connected && (
+          {sync.session && (
             <>
-              <button type="button" className={btn} disabled={busy || st.busy} onClick={() => run(() => importWellness(14))}>
-                <RefreshCw size={18} className={st.busy ? 'animate-spin' : ''} /> Letzte 14 Tage importieren
+              <button type="button" className={btn} disabled={busy || st.busy} onClick={() => run(() => syncIntervalsNow(14))}>
+                <RefreshCw size={18} className={busy || st.busy ? 'animate-spin' : ''} /> Jetzt synchronisieren (14 Tage)
               </button>
-              <button type="button" className={btn} disabled={busy || st.busy} onClick={() => run(() => importWellness(365))}>
+              <button type="button" className={btn} disabled={busy || st.busy} onClick={() => run(() => syncIntervalsNow(365))}>
                 <History size={18} /> Letztes Jahr importieren
               </button>
             </>
           )}
         </div>
         <p className="px-4 pt-1.5 text-xs text-ink3">
-          {error || (st.error && st.connected) ? (
+          {error || st.error ? (
             <span className="text-red-500">{error || st.error}</span>
           ) : (
             'HRV, Ruhepuls, Schlaf u. a. kommen von Garmin über Intervals.icu und werden beim Öffnen der App automatisch geholt.'
