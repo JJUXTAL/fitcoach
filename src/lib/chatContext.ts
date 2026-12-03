@@ -10,7 +10,7 @@ const r1 = (n: number | null | undefined) => (n == null ? null : Math.round(n * 
  * Stellt die eigenen Daten kompakt für den Analyse-Chat zusammen.
  * Tabellen werden als Spalten + Zeilen übergeben, das spart Platz.
  */
-export async function buildChatContext(s: Settings): Promise<string> {
+export async function buildChatContext(s: Settings, days = 730): Promise<string> {
   const [acts, weights, wellness, goals] = await Promise.all([
     db.activities.toArray(),
     db.weights.orderBy('date').toArray(),
@@ -18,7 +18,7 @@ export async function buildChatContext(s: Settings): Promise<string> {
     db.goals.toArray(),
   ])
   const sessions = toSessions(acts, s).sort((a, b) => a.date - b.date)
-  const cut = Date.now() - 730 * 864e5
+  const cut = Date.now() - days * 864e5
   const recent = sessions.filter((x) => x.date >= cut)
   const older = sessions.filter((x) => x.date < cut)
 
@@ -36,7 +36,7 @@ export async function buildChatContext(s: Settings): Promise<string> {
 
   const load = loadSeries(sessions, 180).filter((_, i, a) => i % 7 === (a.length - 1) % 7)
   const rec = computeRecovery(wellness)
-  const wellCut = isoDay(new Date(Date.now() - 180 * 864e5))
+  const wellCut = isoDay(new Date(Date.now() - Math.min(days, 180) * 864e5))
 
   return JSON.stringify({
     heute: isoDay(),
@@ -56,7 +56,7 @@ export async function buildChatContext(s: Settings): Promise<string> {
     ziele: goals.filter((g) => g.active).map((g) => ({ titel: g.title, schwerpunkt: g.focus, prioritaet: g.priority, termin: g.eventDate ?? null, notiz: g.notes ?? null })),
     kategorien: CATEGORIES.map((c) => `${c.key} = ${c.label}`),
     trainings: {
-      hinweis: 'Einheiten der letzten 2 Jahre aus Strava. tssMethode: L = Leistung, P = Puls, S = Schätzung über die Dauer.',
+      hinweis: `Einheiten der letzten ${days} Tage aus Strava, ältere nur als Monatssummen. tssMethode: L = Leistung, P = Puls, S = Schätzung über die Dauer.`,
       spalten: ['datum', 'uhrzeit', 'sport', 'kategorie', 'name', 'minuten', 'km', 'hm', 'puls', 'watt', 'np', 'tss', 'tssMethode'],
       zeilen: recent.map((x) => {
         const d = new Date(x.date)
@@ -88,7 +88,7 @@ export async function buildChatContext(s: Settings): Promise<string> {
       zeilen: weights.map((w) => [w.date, w.weightKg, w.bodyFatPct ?? null, w.musclePct ?? null, w.waterPct ?? null]),
     },
     erholung: {
-      hinweis: 'Tageswerte aus Intervals.icu (Garmin), letzte 180 Tage',
+      hinweis: `Tageswerte aus Intervals.icu (Garmin), letzte ${Math.min(days, 180)} Tage`,
       spalten: ['datum', 'ruhepuls', 'hrv', 'schlafStunden', 'schlafScore', 'schritte', 'vo2max', 'stress', 'bereitschaft'],
       zeilen: wellness
         .filter((w) => w.date >= wellCut)
@@ -97,3 +97,19 @@ export async function buildChatContext(s: Settings): Promise<string> {
     erholungswertHeute: rec ? { datum: rec.date, wert: rec.score, einordnung: rec.label, gruende: rec.reasons } : null,
   })
 }
+
+/** Einleitung für den Export in eine KI-App (Copilot, Claude, …) */
+export const EXPORT_PROMPT = `Du bist mein Analyse-Assistent für Training und Gesundheit. Unten stehen meine Daten aus der App FitCoach als JSON (Tabellen als Spalten + Zeilen).
+
+Bitte:
+- Antworte auf Deutsch, knapp und konkret, mit Zahlen aus den Daten (km, kg, Stunden, Watt, Puls).
+- Stütze dich nur auf diese Daten; fehlt etwas, sag es offen.
+- Rechne selbst nach und nenne den Zeitraum, auf den du dich beziehst.
+- Keine medizinischen Diagnosen.
+
+Begriffe: TSS = Trainingsbelastung einer Einheit; Fitness (CTL, 42 Tage), Ermüdung (ATL, 7 Tage), Form (TSB = CTL − ATL).
+
+Bestätige kurz, dass du die Daten gelesen hast, und warte dann auf meine Fragen.
+
+DATEN:
+`

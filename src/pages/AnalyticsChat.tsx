@@ -4,6 +4,7 @@ import { askChat, chatStatus, retryChat, useChatMessages } from '../lib/chat'
 import { useSettings, updateSettings } from '../lib/settings'
 import { useSyncStatus } from '../lib/sync'
 import { Markdown } from '../components/Markdown'
+import { CopyForAI } from '../components/CopyForAI'
 import { Button, Card, Empty } from '../components/ui'
 import { fmtTime } from '../lib/format'
 
@@ -35,18 +36,25 @@ export function AnalyticsChat() {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [messages?.length, busy])
 
-  if (!sync.session) {
-    return <Empty icon={<Sparkles size={28} />} title="Bitte anmelden" text="Der Analyse-Chat läuft über deine Supabase-Funktion. Melde dich unter Einstellungen → Synchronisation an." />
-  }
-
-  if (!s.aiEnabled) {
+  if (!sync.session || !s.aiEnabled) {
     return (
-      <Empty
-        icon={<Sparkles size={28} />}
-        title="Analyse-Chat"
-        text="Stelle Fragen zu deinen Trainings-, Körper- und Erholungsdaten. Die Antworten kommen von Claude; dafür werden deine Daten an die Claude API übertragen. Die Nutzung kostet pro Frage wenige Cent über deinen API-Schlüssel."
-        action={<Button onClick={() => updateSettings({ aiEnabled: true })}>Chat einschalten</Button>}
-      />
+      <div className="space-y-3">
+        <CopyForAI />
+        {!sync.session ? (
+          <Empty icon={<Sparkles size={28} />} title="Chat in der App" text="Der eingebaute Chat läuft über deine Supabase-Funktion. Melde dich dafür unter Einstellungen → Synchronisation an." />
+        ) : (
+          <Empty
+            icon={<Sparkles size={28} />}
+            title="Chat in der App (optional)"
+            text="Fragen direkt hier stellen: Die Antworten kommen von Claude über die Claude API. Das braucht einen eigenen API-Schlüssel und kostet pro Frage einige Cent."
+            action={
+              <Button variant="secondary" onClick={() => updateSettings({ aiEnabled: true })}>
+                Chat in der App einschalten
+              </Button>
+            }
+          />
+        )}
+      </div>
     )
   }
 
@@ -81,6 +89,7 @@ export function AnalyticsChat() {
 
   return (
     <div className="space-y-3">
+      {list.length === 0 && <CopyForAI />}
       {configured === false && (
         <Card className="text-sm text-ink2">
           <p className="font-semibold text-ink">Noch nicht eingerichtet</p>
