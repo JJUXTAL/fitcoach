@@ -8,7 +8,6 @@ import { acceptProposal, addDays, blockWeek, ensurePlan, generatePlan, isWinter,
 import { fmtDate, fmtShortDate, isoDay } from '../lib/format'
 import { Badge, Button, Card, Empty, Sheet } from './ui'
 import { INTENSITY_LABEL, SessionDetail } from './SessionSheet'
-import { pushPlanToIntervals } from '../lib/intervalsPlan'
 
 const ICON = { rad: Bike, laufen: Footprints, kraft: Dumbbell, mobility: Dumbbell }
 
@@ -33,19 +32,6 @@ export function PlanView() {
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [a?.blockStart, sKey])
-
-  // Rad-Einheiten automatisch an Intervals.icu → Zwift senden, wenn sich etwas ändert
-  const upcoming = useLiveQuery(async () => {
-    const from = isoDay()
-    const list = await db.plannedSessions.where('date').between(from, addDays(from, 14), true, true).toArray()
-    return JSON.stringify(list.filter((x) => x.category === 'rad').map((x) => [x.id, x.date, x.time, x.minutes, x.status, x.workout, x.title]))
-  }, [])
-  useEffect(() => {
-    if (!s.intervalsZwift || upcoming === undefined) return
-    const t = setTimeout(() => pushPlanToIntervals(s).catch((e) => console.warn('Zwift-Senden fehlgeschlagen', e)), 2500)
-    return () => clearTimeout(t)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [upcoming, s.intervalsZwift, s.ftp])
 
   const byDay = useMemo(() => {
     const m = new Map<string, PlannedSession[]>()

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, ChevronDown, Download, ListChecks, Mountain, RotateCcw, X } from 'lucide-react'
+import { Check, ChevronDown, Download, ListChecks, Mountain, RotateCcw, Send, Trash2, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { checklistFromSession } from '../lib/checklists'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -10,7 +10,9 @@ import { resolveExercise } from '../lib/exercises'
 import { ExerciseInfo } from './ExerciseInfo'
 import { stepLines, toZwo } from '../lib/workouts'
 import { setSessionStatus, weekdayOf } from '../lib/planner'
-import { fmtDate } from '../lib/format'
+import { fmtDate, fmtTime } from '../lib/format'
+import { canSendToZwift, removeSessionFromZwift, sendSessionToZwift, sessionHash, useZwiftSent } from '../lib/intervalsPlan'
+import { useSyncStatus } from '../lib/sync'
 import { Badge, Button, Card } from './ui'
 
 export const INTENSITY_LABEL: Record<PlannedSession['intensity'], string> = { erholung: 'Erholung', locker: 'locker', mittel: 'mittel', hart: 'hart' }
@@ -28,6 +30,55 @@ function downloadZwo(x: PlannedSession, ftp: number) {
     URL.revokeObjectURL(a.href)
     a.remove()
   }, 1000)
+}
+
+function ZwiftSend({ x, ftp }: { x: PlannedSession; ftp: number }) {
+  const sync = useSyncStatus()
+  const sent = useZwiftSent(x.id)
+  const [busy, setBusy] = useState<'send' | 'remove' | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  if (!canSendToZwift(x) || sent === undefined) return null
+  if (!sync.session) return <p className="text-[12px] text-ink3">Zum Senden an Zwift zuerst in den Einstellungen bei „Synchronisation“ anmelden.</p>
+  const changed = !!sent && sent.hash !== sessionHash(x, ftp)
+  const run = async (kind: 'send' | 'remove') => {
+    setBusy(kind)
+    setError(null)
+    try {
+      if (kind === 'send') await sendSessionToZwift(x, ftp)
+      else await removeSessionFromZwift(x)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+  return (
+    <div className="space-y-2">
+      <div className={sent ? 'grid grid-cols-[1fr_auto] gap-2' : ''}>
+        <Button disabled={!!busy} onClick={() => run('send')}>
+          <Send size={18} className={busy === 'send' ? 'animate-pulse' : ''} />
+          {busy === 'send' ? 'Wird gesendet …' : sent ? (changed ? 'Änderung an Zwift senden' : 'Erneut an Zwift senden') : 'An Zwift senden'}
+        </Button>
+        {sent && (
+          <Button variant="secondary" disabled={!!busy} onClick={() => run('remove')} aria-label="Aus Zwift entfernen" title="Aus Zwift entfernen">
+            <Trash2 size={18} />
+          </Button>
+        )}
+      </div>
+      <p className="text-[12px] text-ink3">
+        {error ? (
+          <span className="text-red-500">{error}</span>
+        ) : sent ? (
+          <>
+            ✓ Gesendet am {fmtDate(Date.parse(sent.at))}, {fmtTime(Date.parse(sent.at))}
+            {changed ? ' – die Einheit wurde seitdem geändert.' : '.'} In Zwift unter Workouts → Custom Workouts (Intervals.icu überträgt die nächsten 7 Tage).
+          </>
+        ) : (
+          'Über Intervals.icu nach Zwift auf dem iPad – erscheint dort unter Workouts → Custom Workouts, sobald die Einheit in den nächsten 7 Tagen liegt.'
+        )}
+      </p>
+    </div>
+  )
 }
 
 export function SessionDetail({ session: x, onClose }: { session: PlannedSession; onClose: () => void }) {
@@ -73,6 +124,7 @@ export function SessionDetail({ session: x, onClose }: { session: PlannedSession
           <Button variant="secondary" onClick={() => downloadZwo(x, ftp)}>
             <Download size={18} /> Zwift-Workout (.zwo)
           </Button>
+          <ZwiftSend x={x} ftp={ftp} />
         </Card>
       )}
 
