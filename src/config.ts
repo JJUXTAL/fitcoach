@@ -11,3 +11,6 @@ export const syncConfigured = () => !!SUPABASE_URL && !!SUPABASE_KEY
 
 /** Client-ID der eigenen Strava-API-App (öffentlich, kein Geheimnis). Das Client Secret liegt nur in Supabase. */
 export const STRAVA_CLIENT_ID: string = import.meta.env.VITE_STRAVA_CLIENT_ID || '303081'
+
+/** Name der Supabase Edge Function für Strava (im Dashboard vergeben) */
+export const STRAVA_FUNCTION: string = import.meta.env.VITE_STRAVA_FUNCTION || 'bright-responder'

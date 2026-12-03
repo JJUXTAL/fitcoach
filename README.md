@@ -54,7 +54,7 @@ Bei jedem Push auf `main` wird die App automatisch über GitHub Actions auf GitH
 1. Strava-API-App unter https://www.strava.com/settings/api anlegen,
    „Authorization Callback Domain“ = Supabase-Projekt-Domain (z. B. `xyz.supabase.co`).
 2. SQL Editor → `supabase/strava.sql` ausführen.
-3. Edge Functions → neue Funktion `strava` mit dem Inhalt von `supabase/functions/strava/index.ts`,
+3. Edge Functions → neue Funktion (Name in `STRAVA_FUNCTION`, aktuell `bright-responder`) mit dem Inhalt von `supabase/functions/strava/index.ts`,
    „Verify JWT“ ausschalten.
 4. Edge Functions → Secrets: `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET`, `APP_URL`.
 5. Client-ID in `src/config.ts` (`STRAVA_CLIENT_ID`) eintragen.

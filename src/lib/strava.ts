@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db'
-import { STRAVA_CLIENT_ID, SUPABASE_URL } from '../config'
+import { STRAVA_CLIENT_ID, STRAVA_FUNCTION, SUPABASE_URL } from '../config'
 import { supabase, syncNow } from './sync'
 
 export interface StravaState {
@@ -31,7 +31,7 @@ async function setState(patch: Partial<StravaState>) {
 
 async function call<T>(action: string, extra: Record<string, unknown> = {}): Promise<T> {
   if (!supabase) throw new Error('Synchronisation ist nicht eingerichtet')
-  const { data, error } = await supabase.functions.invoke('strava', { body: { action, ...extra } })
+  const { data, error } = await supabase.functions.invoke(STRAVA_FUNCTION, { body: { action, ...extra } })
   if (error) {
     // Fehlermeldung der Funktion auslesen, falls vorhanden
     let msg = error.message
@@ -52,7 +52,7 @@ export async function connectStrava() {
   const state = crypto.randomUUID()
   const { error } = await supabase.from('strava_oauth_states').insert({ state })
   if (error) throw new Error(error.message)
-  const redirect = `${SUPABASE_URL}/functions/v1/strava/callback`
+  const redirect = `${SUPABASE_URL}/functions/v1/${STRAVA_FUNCTION}/callback`
   const url =
     'https://www.strava.com/oauth/authorize?' +
     new URLSearchParams({
