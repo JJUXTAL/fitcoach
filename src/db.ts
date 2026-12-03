@@ -62,6 +62,9 @@ export interface WeightEntry {
   date: string // yyyy-mm-dd
   weightKg: number
   bodyFatPct?: number | null
+  musclePct?: number | null
+  waterPct?: number | null
+  source?: 'manuell' | 'csv'
   note?: string
 }
 

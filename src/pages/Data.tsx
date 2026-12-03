@@ -1,11 +1,12 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Plus, Scale, Activity as ActivityIcon, Trash2, RefreshCw } from 'lucide-react'
+import { Plus, Scale, Activity as ActivityIcon, Trash2, RefreshCw, CalendarRange, Upload } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { db, newId, type WeightEntry } from '../db'
-import { fmtDate, fmtDuration, fmtHours, fmtNum, isoDay, fmtTime } from '../lib/format'
+import { fmtDate, fmtDuration, fmtHours, fmtNum, isoDay, fmtTime, startOfWeek, toDate } from '../lib/format'
 import { CATEGORIES, toSessions, type Category } from '../lib/load'
 import { importStrava, useStrava } from '../lib/strava'
+import { importMeasurements, parseScaleCsv, type CsvPreview } from '../lib/csvImport'
 import { useSettings } from '../lib/settings'
 import { bmi } from '../lib/zones'
 import { Button, Card, Empty, Field, IconButton, Input, Page, Segmented, SectionTitle, Sheet } from '../components/ui'
@@ -44,41 +45,84 @@ export default function Data() {
 /* ---------------- Trainings ---------------- */
 
 type CatFilter = 'alle' | Category
+type Period = 'woche' | 'monat' | '30' | '90' | 'jahr' | '365' | 'alle' | 'frei'
+
+const PERIODS: { value: Period; label: string }[] = [
+  { value: 'woche', label: 'Diese Woche' },
+  { value: 'monat', label: 'Dieser Monat' },
+  { value: '30', label: 'Letzte 30 Tage' },
+  { value: '90', label: 'Letzte 90 Tage' },
+  { value: 'jahr', label: 'Dieses Jahr' },
+  { value: '365', label: 'Letzte 12 Monate' },
+  { value: 'alle', label: 'Gesamter Zeitraum' },
+  { value: 'frei', label: 'Benutzerdefiniert …' },
+]
+
+/** Zeitraum → [von, bis) in Millisekunden */
+function periodRange(p: Period, from: string, to: string): [number, number] {
+  const now = new Date()
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const end = today.getTime() + 86400000
+  switch (p) {
+    case 'woche':
+      return [startOfWeek().getTime(), end]
+    case 'monat':
+      return [new Date(now.getFullYear(), now.getMonth(), 1).getTime(), end]
+    case '30':
+    case '90':
+    case '365':
+      return [end - Number(p) * 86400000, end]
+    case 'jahr':
+      return [new Date(now.getFullYear(), 0, 1).getTime(), end]
+    case 'frei':
+      return [from ? toDate(from).getTime() : 0, to ? toDate(to).getTime() + 86400000 : end]
+    default:
+      return [0, Number.MAX_SAFE_INTEGER]
+  }
+}
 
 function Trainings() {
   const settings = useSettings()
   const strava = useStrava()
   const nav = useNavigate()
   const [filter, setFilter] = useState<CatFilter>('alle')
+  const [period, setPeriodState] = useState<Period>(() => (localStorage.getItem('fitcoach-period') as Period) || '30')
+  const [from, setFrom] = useState(() => isoDay(new Date(Date.now() - 30 * 86400000)))
+  const [to, setTo] = useState(() => isoDay())
   const [limit, setLimit] = useState(100)
-  const sessions = useLiveQuery(async () => {
-    const acts = await db.activities.toArray()
-    const runs = await db.runs.filter((r) => r.endedAt !== null).toArray()
-    return toSessions(acts, runs, settings)
-  }, [settings.ftp, settings.maxHr, settings.lthr])
+  const setPeriod = (p: Period) => {
+    setPeriodState(p)
+    localStorage.setItem('fitcoach-period', p)
+  }
+  const sessions = useLiveQuery(async () => toSessions(await db.activities.toArray(), settings), [settings.ftp, settings.maxHr, settings.lthr])
 
   if (!sessions) return null
-  const rows = filter === 'alle' ? sessions : sessions.filter((x) => x.category === filter)
+  const [rFrom, rTo] = periodRange(period, from, to)
+  const rows = sessions.filter((x) => (filter === 'alle' || x.category === filter) && x.date >= rFrom && x.date < rTo)
   const sum = rows.reduce(
     (a, r) => ({ s: a.s + r.seconds, km: a.km + (r.distanceM ?? 0) / 1000, hm: a.hm + (r.elevationM ?? 0), tss: a.tss + r.tss }),
     { s: 0, km: 0, hm: 0, tss: 0 },
   )
+  const lastSync = strava.lastSync ? `${fmtDate(Date.parse(strava.lastSync))}, ${fmtTime(Date.parse(strava.lastSync))}` : null
 
   return (
     <>
       {strava.connected ? (
-        <Card className="flex items-center gap-3">
-          <ActivityIcon className="shrink-0 text-[#fc4c02]" size={20} />
-          <div className="min-w-0 flex-1 text-sm">
-            <div className="font-medium">Strava{strava.athlete ? ` · ${strava.athlete}` : ''}</div>
-            <div className="text-ink3">
-              {strava.busy ? 'Import läuft …' : strava.error ? strava.error : strava.lastSync ? `zuletzt ${fmtDate(Date.parse(strava.lastSync))}, ${fmtTime(Date.parse(strava.lastSync))}` : 'verbunden'}
-            </div>
-          </div>
-          <Button size="sm" variant="secondary" disabled={strava.busy} onClick={() => importStrava().catch(() => {})}>
-            <RefreshCw size={15} className={strava.busy ? 'animate-spin' : ''} /> Import
-          </Button>
-        </Card>
+        <div className="flex items-center gap-2 px-1 text-[13px] text-ink3">
+          <ActivityIcon className="shrink-0 text-[#fc4c02]" size={15} />
+          <span className="min-w-0 flex-1 truncate">
+            {strava.busy ? 'Strava-Import läuft …' : strava.error ? <span className="text-red-500">{strava.error}</span> : `Strava · zuletzt ${lastSync ?? '–'}`}
+          </span>
+          <button
+            type="button"
+            aria-label="Strava jetzt importieren"
+            disabled={strava.busy}
+            onClick={() => importStrava().catch(() => {})}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-card2 text-ink2 active:opacity-70 disabled:opacity-40"
+          >
+            <RefreshCw size={14} className={strava.busy ? 'animate-spin' : ''} />
+          </button>
+        </div>
       ) : (
         <Card onClick={() => nav('/einstellungen')} className="flex items-start gap-3 border border-dashed border-line bg-transparent">
           <ActivityIcon className="mt-0.5 shrink-0 text-accent" size={20} />
@@ -88,29 +132,57 @@ function Trainings() {
         </Card>
       )}
 
+      <div className="flex items-center gap-2">
+        <CalendarRange size={18} className="shrink-0 text-ink3" />
+        <select
+          aria-label="Zeitraum"
+          value={period}
+          onChange={(e) => setPeriod(e.target.value as Period)}
+          className="flex-1 rounded-xl border border-line bg-card px-3 py-2 font-medium text-ink outline-none focus:border-accent"
+        >
+          {PERIODS.map((p) => (
+            <option key={p.value} value={p.value}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      {period === 'frei' && (
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="Von">
+            <Input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
+          </Field>
+          <Field label="Bis">
+            <Input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} />
+          </Field>
+        </div>
+      )}
+
       <Segmented<CatFilter>
         value={filter}
         onChange={setFilter}
         options={[{ value: 'alle', label: 'Alle' }, ...CATEGORIES.map((c) => ({ value: c.key, label: c.label }))]}
       />
 
+      <div className="grid grid-cols-5 gap-1.5 text-center">
+        {[
+          ['Einheiten', String(rows.length)],
+          ['Zeit', fmtHours(sum.s).replace(' h', '')],
+          ['km', fmtNum(sum.km, 0)],
+          ['Hm', fmtNum(sum.hm, 0)],
+          ['TSS', fmtNum(sum.tss, 0)],
+        ].map(([l, v]) => (
+          <Card key={l} className="px-1 py-2.5">
+            <div className="text-[11px] text-ink3">{l}</div>
+            <div className="tabular text-[15px] font-bold">{v}</div>
+          </Card>
+        ))}
+      </div>
+
       {rows.length === 0 ? (
-        <Empty icon={<ActivityIcon size={40} />} title="Keine Trainings" />
+        <Empty icon={<ActivityIcon size={40} />} title="Keine Trainings im Zeitraum" />
       ) : (
         <>
-          <div className="grid grid-cols-4 gap-2 text-center">
-            {[
-              ['Einheiten', String(rows.length)],
-              ['Zeit', fmtHours(sum.s)],
-              ['km', fmtNum(sum.km, 0)],
-              ['TSS', String(Math.round(sum.tss))],
-            ].map(([l, v]) => (
-              <Card key={l} className="px-2 py-3">
-                <div className="text-[11px] text-ink3">{l}</div>
-                <div className="tabular text-[15px] font-bold">{v}</div>
-              </Card>
-            ))}
-          </div>
           <div className="overflow-x-auto rounded-2xl bg-card">
             <table className="tabular w-full min-w-[720px] text-sm">
               <thead>
@@ -134,7 +206,7 @@ function Trainings() {
                     </td>
                     <td className="whitespace-nowrap px-2 py-2.5 text-ink2">
                       <span className="mr-1.5 inline-block h-2 w-2 rounded-full" style={{ background: CATEGORIES.find((c) => c.key === r.category)!.color }} />
-                      {r.source === 'checkliste' ? 'Checkliste' : sportLabel(r.type)}
+                      {sportLabel(r.type)}
                     </td>
                     <td className="max-w-[220px] truncate px-2 py-2.5">
                       {r.source === 'strava' ? (
@@ -182,6 +254,7 @@ function Body({ adding, setAdding }: { adding: boolean; setAdding: (v: boolean) 
   const entries = useLiveQuery(() => db.weights.orderBy('date').reverse().toArray(), [])
   const [range, setRange] = useState<Range>('90')
   const [editing, setEditing] = useState<WeightEntry | null>(null)
+  const [importing, setImporting] = useState(false)
 
   const filtered = useMemo(() => {
     if (!entries) return []
@@ -193,6 +266,8 @@ function Body({ adding, setAdding }: { adding: boolean; setAdding: (v: boolean) 
 
   if (!entries) return null
   const latest = entries[0]
+  const hasMuscle = entries.some((e) => e.musclePct)
+  const hasWater = entries.some((e) => e.waterPct)
 
   return (
     <>
@@ -201,7 +276,14 @@ function Body({ adding, setAdding }: { adding: boolean; setAdding: (v: boolean) 
           icon={<Scale size={40} />}
           title="Noch kein Gewicht erfasst"
           text={s.heightCm ? undefined : 'Tipp: Trage in den Einstellungen deine Körpergröße ein, dann wird auch der BMI berechnet.'}
-          action={<Button onClick={() => setAdding(true)}>Gewicht eintragen</Button>}
+          action={
+            <div className="flex flex-col gap-2">
+              <Button onClick={() => setAdding(true)}>Gewicht eintragen</Button>
+              <Button variant="secondary" onClick={() => setImporting(true)}>
+                <Upload size={16} /> Waagen-Daten (CSV) importieren
+              </Button>
+            </div>
+          }
         />
       ) : (
         <>
@@ -242,14 +324,16 @@ function Body({ adding, setAdding }: { adding: boolean; setAdding: (v: boolean) 
           </Card>
 
           <SectionTitle>Historie</SectionTitle>
-          <div className="overflow-hidden rounded-2xl bg-card">
-            <table className="tabular w-full text-sm">
+          <div className="overflow-x-auto rounded-2xl bg-card">
+            <table className={`tabular w-full text-sm ${hasMuscle || hasWater ? 'min-w-[520px]' : ''}`}>
               <thead>
                 <tr className="border-b border-line text-left text-[12px] uppercase tracking-wide text-ink3">
                   <th className="px-4 py-2.5 font-semibold">Datum</th>
                   <th className="px-2 py-2.5 text-right font-semibold">kg</th>
                   <th className="px-2 py-2.5 text-right font-semibold">Δ</th>
                   <th className="px-2 py-2.5 text-right font-semibold">KF %</th>
+                  {hasMuscle && <th className="px-2 py-2.5 text-right font-semibold">Muskel %</th>}
+                  {hasWater && <th className="px-2 py-2.5 text-right font-semibold">Wasser %</th>}
                   <th className="px-4 py-2.5 text-right font-semibold">BMI</th>
                 </tr>
               </thead>
@@ -268,6 +352,8 @@ function Body({ adding, setAdding }: { adding: boolean; setAdding: (v: boolean) 
                         {delta == null ? '–' : `${delta > 0 ? '+' : delta < 0 ? '−' : '±'}${fmtNum(Math.abs(delta))}`}
                       </td>
                       <td className="px-2 py-2.5 text-right">{e.bodyFatPct ? fmtNum(e.bodyFatPct) : '–'}</td>
+                      {hasMuscle && <td className="px-2 py-2.5 text-right">{e.musclePct ? fmtNum(e.musclePct) : '–'}</td>}
+                      {hasWater && <td className="px-2 py-2.5 text-right">{e.waterPct ? fmtNum(e.waterPct) : '–'}</td>}
                       <td className="px-4 py-2.5 text-right">{s.heightCm ? fmtNum(bmi(e.weightKg, s.heightCm)) : '–'}</td>
                     </tr>
                   )
@@ -277,6 +363,15 @@ function Body({ adding, setAdding }: { adding: boolean; setAdding: (v: boolean) 
           </div>
         </>
       )}
+
+      {entries.length > 0 && (
+        <Button variant="secondary" size="lg" onClick={() => setImporting(true)}>
+          <Upload size={18} /> Waagen-Daten (CSV) importieren
+        </Button>
+      )}
+      <Sheet open={importing} onClose={() => setImporting(false)} title="Waagen-Daten importieren">
+        {importing && <CsvImport onDone={() => setImporting(false)} />}
+      </Sheet>
 
       <Sheet open={adding} onClose={() => setAdding(false)} title="Gewicht eintragen">
         <WeightForm defaults={latest} onDone={() => setAdding(false)} />
@@ -353,5 +448,91 @@ function WeightForm({ entry, defaults, onDone }: { entry?: WeightEntry; defaults
         </Button>
       )}
     </form>
+  )
+}
+
+function CsvImport({ onDone }: { onDone: () => void }) {
+  const [preview, setPreview] = useState<CsvPreview | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [result, setResult] = useState<string | null>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+
+  return (
+    <div className="space-y-4">
+      {!preview && !result && (
+        <>
+          <p className="text-sm text-ink2">
+            So exportierst du die Daten aus <b className="text-ink">VitaDock Online</b> (Webseite, nicht App): anmelden → Menü <b>„Aktivität“</b> → Reiter{' '}
+            <b>„Gesamtübersicht“</b> → <b>„Daten exportieren“</b>. Die CSV-Datei dann hier auswählen (z. B. aus „Dateien“ / iCloud Drive).
+          </p>
+          <p className="text-xs text-ink3">Andere Waagen funktionieren auch, wenn die CSV eine Spalte für Datum und Gewicht hat. Pro Tag wird die erste Messung übernommen.</p>
+          <Button size="lg" onClick={() => fileRef.current?.click()}>
+            <Upload size={18} /> CSV-Datei auswählen
+          </Button>
+        </>
+      )}
+      <input
+        ref={fileRef}
+        type="file"
+        accept=".csv,text/csv,text/plain"
+        className="hidden"
+        onChange={async (e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (!f) return
+          setError(null)
+          try {
+            setPreview(parseScaleCsv(await f.text()))
+          } catch (err) {
+            setError((err as Error).message)
+          }
+        }}
+      />
+      {error && <p className="rounded-xl bg-red-500/10 p-3 text-sm text-red-500">{error}</p>}
+      {preview && !result && (
+        <>
+          <Card className="space-y-1 text-sm">
+            <div>
+              <b>{preview.rows.length}</b> Tage mit Messwerten · {fmtDate(preview.from)} – {fmtDate(preview.to)}
+            </div>
+            <div className="text-ink3">
+              Erkannte Spalten: {[preview.columns.date, preview.columns.weight, preview.columns.fat, preview.columns.muscle, preview.columns.water].filter(Boolean).join(' · ')}
+            </div>
+            {preview.skipped > 0 && <div className="text-ink3">{preview.skipped} Zeilen ohne gültige Werte übersprungen</div>}
+          </Card>
+          <div className="overflow-hidden rounded-2xl bg-card">
+            <table className="tabular w-full text-sm">
+              <tbody className="divide-y divide-line">
+                {preview.rows.slice(-5).reverse().map((r) => (
+                  <tr key={r.date}>
+                    <td className="px-4 py-2">{fmtDate(r.date)}</td>
+                    <td className="px-2 py-2 text-right font-medium">{fmtNum(r.weightKg)} kg</td>
+                    <td className="px-4 py-2 text-right text-ink3">{r.bodyFatPct != null ? `${fmtNum(r.bodyFatPct)} % KF` : ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-xs text-ink3">Vorhandene Einträge an denselben Tagen werden mit den Waagen-Werten aktualisiert.</p>
+          <Button
+            size="lg"
+            onClick={async () => {
+              const r = await importMeasurements(preview.rows)
+              setResult(`${r.added} neue Einträge, ${r.updated} aktualisiert.`)
+            }}
+          >
+            {preview.rows.length} Tage importieren
+          </Button>
+        </>
+      )}
+      {result && (
+        <>
+          <p className="rounded-xl bg-[#34c759]/12 p-3 text-sm font-medium">✓ Import abgeschlossen: {result}</p>
+          <Button size="lg" onClick={onDone}>
+            Fertig
+          </Button>
+        </>
+      )}
+    </div>
   )
 }

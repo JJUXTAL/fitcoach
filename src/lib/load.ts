@@ -1,4 +1,4 @@
-import type { Activity, ChecklistRun, Settings } from '../db'
+import type { Activity, Settings } from '../db'
 import { isoDay, startOfWeek } from './format'
 
 /* ---------- Kategorien ---------- */
@@ -37,7 +37,7 @@ export interface Session {
   avgHr?: number
   avgPower?: number
   normPower?: number
-  source: 'strava' | 'checkliste' | 'manuell'
+  source: 'strava' | 'manuell'
   tss: number
   tssMethod: 'Leistung' | 'Puls' | 'Schätzung'
 }
@@ -63,7 +63,8 @@ export function trainingLoad(
   return { tss: Math.round(hours * DEFAULT_TSS_PER_HOUR[a.category]), method: 'Schätzung' }
 }
 
-export function toSessions(acts: Activity[], runs: ChecklistRun[], s: Settings): Session[] {
+/** Nur Strava-/manuelle Aktivitäten – Checklisten fließen bewusst nicht in die Statistik ein. */
+export function toSessions(acts: Activity[], s: Settings): Session[] {
   const out: Session[] = []
   for (const a of acts) {
     const cat = category(a.type)
@@ -80,22 +81,6 @@ export function toSessions(acts: Activity[], runs: ChecklistRun[], s: Settings):
       ...base,
       tss: l.tss,
       tssMethod: l.method,
-    })
-  }
-  for (const r of runs) {
-    if (r.endedAt == null) continue
-    const seconds = (r.endedAt - r.startedAt) / 1000
-    const l = trainingLoad({ category: 'kraft', seconds }, s)
-    out.push({
-      key: `run:${r.id}`,
-      date: r.startedAt,
-      category: 'kraft',
-      type: 'Checkliste',
-      name: `${r.checklistName} (${r.checkedItemIds.length}/${r.items?.length ?? '?'})`,
-      seconds,
-      source: 'checkliste',
-      tss: l.tss,
-      tssMethod: 'Schätzung',
     })
   }
   return out.sort((a, b) => b.date - a.date)
