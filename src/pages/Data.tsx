@@ -398,14 +398,17 @@ function parseNum(v: string): number | null {
 function WeightForm({ entry, defaults, onDone }: { entry?: WeightEntry; defaults?: WeightEntry; onDone: () => void }) {
   const [date, setDate] = useState(entry?.date ?? isoDay())
   const [kg, setKg] = useState(entry ? String(entry.weightKg).replace('.', ',') : defaults ? String(defaults.weightKg).replace('.', ',') : '')
-  const [fat, setFat] = useState(entry?.bodyFatPct ? String(entry.bodyFatPct).replace('.', ',') : '')
+  const str = (v?: number | null) => (v ? String(v).replace('.', ',') : '')
+  const [fat, setFat] = useState(str(entry?.bodyFatPct))
+  const [muscle, setMuscle] = useState(str(entry?.musclePct))
+  const [water, setWater] = useState(str(entry?.waterPct))
   const [note, setNote] = useState(entry?.note ?? '')
   const weight = parseNum(kg)
   const valid = weight != null && weight > 20 && weight < 400
 
   const save = async () => {
     if (!valid) return
-    const data = { date, weightKg: weight!, bodyFatPct: parseNum(fat), note: note.trim() || undefined }
+    const data = { date, weightKg: weight!, bodyFatPct: parseNum(fat), musclePct: parseNum(muscle), waterPct: parseNum(water), note: note.trim() || undefined }
     if (entry?.id) await db.weights.update(entry.id, data)
     else {
       // pro Tag nur ein Eintrag: vorhandenen überschreiben
@@ -433,6 +436,12 @@ function WeightForm({ entry, defaults, onDone }: { entry?: WeightEntry; defaults
         </Field>
         <Field label="Körperfett (%)">
           <Input inputMode="decimal" value={fat} onChange={(e) => setFat(e.target.value)} placeholder="optional" />
+        </Field>
+        <Field label="Muskel (%)">
+          <Input inputMode="decimal" value={muscle} onChange={(e) => setMuscle(e.target.value)} placeholder="optional" />
+        </Field>
+        <Field label="Wasser (%)">
+          <Input inputMode="decimal" value={water} onChange={(e) => setWater(e.target.value)} placeholder="optional" />
         </Field>
       </div>
       <Field label="Notiz">
