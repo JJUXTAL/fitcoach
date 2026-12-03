@@ -4,7 +4,7 @@ import { cx } from './ui'
 
 const tabs = [
   { to: '/', label: 'Übersicht', icon: LayoutDashboard },
-  { to: '/daten', label: 'Daten', icon: Table2 },
+  { to: '/daten', label: 'Analytics', icon: Table2 },
   { to: '/trainer', label: 'Trainer', icon: Dumbbell },
   { to: '/checklisten', label: 'Checklisten', icon: ListChecks },
   { to: '/einstellungen', label: 'Einstellungen', icon: Settings },

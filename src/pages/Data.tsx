@@ -26,7 +26,7 @@ export default function Data() {
   const [adding, setAdding] = useState(false)
   return (
     <Page
-      title="Daten"
+      title="Analytics"
       action={
         tab === 'koerper' ? (
           <IconButton onClick={() => setAdding(true)} aria-label="Gewicht eintragen">
