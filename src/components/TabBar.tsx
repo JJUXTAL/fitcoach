@@ -1,10 +1,10 @@
 import { NavLink } from 'react-router-dom'
-import { LayoutDashboard, Table2, Dumbbell, ListChecks, Settings } from 'lucide-react'
+import { LayoutDashboard, ChartColumn, Dumbbell, ListChecks, Settings } from 'lucide-react'
 import { cx } from './ui'
 
 const tabs = [
   { to: '/', label: 'Übersicht', icon: LayoutDashboard },
-  { to: '/daten', label: 'Analytics', icon: Table2 },
+  { to: '/daten', label: 'Analytics', icon: ChartColumn },
   { to: '/trainer', label: 'Trainer', icon: Dumbbell },
   { to: '/checklisten', label: 'Checklisten', icon: ListChecks },
   { to: '/einstellungen', label: 'Einstellungen', icon: Settings },
