@@ -1,4 +1,5 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { viewportInfo } from '../lib/viewport'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Download, Upload, Trash2, Check } from 'lucide-react'
 import { type Settings, type Sport } from '../db'
 import { updateSettings, useSettings } from '../lib/settings'
@@ -314,11 +315,26 @@ export default function SettingsPage() {
         }}
       />
 
-      <p className="pt-2 text-center text-xs text-ink3">FitCoach · Version 0.7.5</p>
+      <p className="pt-2 text-center text-xs text-ink3">FitCoach · Version 0.7.6</p>
+      <ViewportLine />
 
       {msg && (
         <div className="animate-pop fixed inset-x-0 bottom-24 z-50 mx-auto w-fit rounded-full bg-ink px-4 py-2 text-sm font-medium text-bg shadow-lg">{msg}</div>
       )}
     </Page>
+  )
+}
+
+function ViewportLine() {
+  const [v, setV] = useState<ReturnType<typeof viewportInfo> | null>(null)
+  useEffect(() => {
+    const t = setTimeout(() => setV(viewportInfo()), 400)
+    return () => clearTimeout(t)
+  }, [])
+  if (!v) return null
+  return (
+    <p className="text-center text-[11px] text-ink3">
+      Anzeige: Bildschirm {v.screen} · Fenster {v.window} · dvh {v.dvh} · App {v.app} · Rand {v.safeTop}/{v.safeBottom} · {v.standalone ? 'Home-App' : 'Browser'}
+    </p>
   )
 }

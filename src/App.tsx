@@ -4,6 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from './db'
 import { useSettings } from './lib/settings'
 import { useWakeLock } from './lib/wakelock'
+import { useAppHeight } from './lib/viewport'
 import TabBar from './components/TabBar'
 import Dashboard from './pages/Dashboard'
 import Data from './pages/Data'
@@ -34,6 +35,7 @@ function useTheme(theme: 'auto' | 'hell' | 'dunkel', accent: string) {
 export default function App() {
   const s = useSettings()
   useTheme(s.theme, s.accent)
+  useAppHeight()
   const activeRuns = useLiveQuery(() => db.runs.filter((r) => r.endedAt === null).count(), [], 0)
   useWakeLock(s.keepAwake === 'immer' || (s.keepAwake === 'checkliste' && activeRuns > 0))
 
