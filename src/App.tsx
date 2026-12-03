@@ -1,0 +1,53 @@
+import { useEffect } from 'react'
+import { Route, Routes } from 'react-router-dom'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db } from './db'
+import { useSettings } from './lib/settings'
+import { useWakeLock } from './lib/wakelock'
+import TabBar from './components/TabBar'
+import Dashboard from './pages/Dashboard'
+import Data from './pages/Data'
+import Trainer from './pages/Trainer'
+import Checklists from './pages/Checklists'
+import ChecklistRunPage from './pages/ChecklistRun'
+import ChecklistEdit from './pages/ChecklistEdit'
+import SettingsPage from './pages/Settings'
+
+function useTheme(theme: 'auto' | 'hell' | 'dunkel', accent: string) {
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => {
+      const dark = theme === 'dunkel' || (theme === 'auto' && mq.matches)
+      document.documentElement.classList.toggle('dark', dark)
+      document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#0a0c10' : '#f2f3f7'))
+    }
+    apply()
+    mq.addEventListener('change', apply)
+    return () => mq.removeEventListener('change', apply)
+  }, [theme])
+  useEffect(() => {
+    document.documentElement.style.setProperty('--accent', accent)
+  }, [accent])
+}
+
+export default function App() {
+  const s = useSettings()
+  useTheme(s.theme, s.accent)
+  const activeRuns = useLiveQuery(() => db.runs.filter((r) => r.endedAt === null).count(), [], 0)
+  useWakeLock(s.keepAwake === 'immer' || (s.keepAwake === 'checkliste' && activeRuns > 0))
+
+  return (
+    <div className="min-h-dvh">
+      <Routes>
+        <Route path="/" element={<Dashboard />} />
+        <Route path="/daten" element={<Data />} />
+        <Route path="/trainer" element={<Trainer />} />
+        <Route path="/checklisten" element={<Checklists />} />
+        <Route path="/checklisten/:id" element={<ChecklistRunPage />} />
+        <Route path="/checklisten/:id/bearbeiten" element={<ChecklistEdit />} />
+        <Route path="/einstellungen" element={<SettingsPage />} />
+      </Routes>
+      <TabBar />
+    </div>
+  )
+}
