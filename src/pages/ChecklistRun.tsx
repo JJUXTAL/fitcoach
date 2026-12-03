@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Check, Pencil, Play, Timer, Trophy, X, Sun } from 'lucide-react'
+import { Check, Info, Pencil, Play, Timer, Trophy, X, Sun } from 'lucide-react'
+import { exerciseFor } from '../lib/exercises'
+import { ExerciseInfo } from '../components/ExerciseInfo'
 import { db, type ChecklistRun } from '../db'
 import { discardRun, finishRun, startRun, toggleItem } from '../lib/checklists'
 import { fmtDate, fmtDuration, fmtTime } from '../lib/format'
@@ -31,6 +33,7 @@ export default function ChecklistRunPage() {
   const now = useNow(!!active)
   const [summary, setSummary] = useState<ChecklistRun | null>(null)
   const [confirming, setConfirming] = useState(false)
+  const [infoId, setInfoId] = useState<string | null>(null)
 
   if (checklist === undefined || items === undefined) return null
   if (checklist === null) return <Page title="Nicht gefunden" back>{null}</Page>
@@ -98,25 +101,45 @@ export default function ChecklistRunPage() {
         <div className="divide-y divide-line overflow-hidden rounded-2xl bg-card">
           {items.map((it) => {
             const on = checked.has(it.id!)
+            const ex = exerciseFor(it)
+            const showInfo = infoId === it.id
             return (
-              <button type="button"
-                key={it.id}
-                onClick={() => toggleItem(id, it.id!)}
-                className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-card2"
-              >
-                <span
-                  className={cx(
-                    'flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 transition',
-                    on ? 'animate-pop border-accent bg-accent text-white' : 'border-ink3/50',
+              <div key={it.id}>
+                <div className="flex items-center">
+                  <button type="button" onClick={() => toggleItem(id, it.id!)} className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 text-left active:bg-card2">
+                    <span
+                      className={cx(
+                        'flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 transition',
+                        on ? 'animate-pop border-accent bg-accent text-white' : 'border-ink3/50',
+                      )}
+                    >
+                      {on && <Check size={17} strokeWidth={3} />}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className={cx('block text-[16px] transition', on && 'text-ink3 line-through')}>{it.title}</span>
+                      {it.info && <span className="block text-[13px] text-ink3">{it.info}</span>}
+                    </span>
+                  </button>
+                  {ex ? (
+                    <button
+                      type="button"
+                      aria-label={`Erklärung ${ex.name}`}
+                      aria-expanded={showInfo}
+                      onClick={() => setInfoId(showInfo ? null : it.id!)}
+                      className={cx('flex h-12 w-12 shrink-0 items-center justify-center active:opacity-60', showInfo ? 'text-accent' : 'text-ink3')}
+                    >
+                      <Info size={20} />
+                    </button>
+                  ) : (
+                    <span className="w-4" />
                   )}
-                >
-                  {on && <Check size={17} strokeWidth={3} />}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className={cx('block text-[16px] transition', on && 'text-ink3 line-through')}>{it.title}</span>
-                  {it.info && <span className="block text-[13px] text-ink3">{it.info}</span>}
-                </span>
-              </button>
+                </div>
+                {ex && showInfo && (
+                  <div className="px-4 pb-4 pl-[56px]">
+                    <ExerciseInfo e={ex} />
+                  </div>
+                )}
+              </div>
             )
           })}
         </div>

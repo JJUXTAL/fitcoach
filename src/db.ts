@@ -83,6 +83,7 @@ export interface ChecklistItem {
   order: number
   title: string
   info?: string // z. B. "3 × 12, 40 kg"
+  exerciseId?: string // Verweis auf die Übungsbibliothek (Erklärung)
 }
 
 export interface ChecklistRun {

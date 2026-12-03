@@ -86,11 +86,11 @@ export async function discardRun(runId: string) {
 export async function checklistFromSession(x: PlannedSession, equipment: Equipment[], ftp: number): Promise<string> {
   const existing = (await db.checklists.toArray()).find((c) => c.sessionId === x.id)
   if (existing) return existing.id
-  const lines: { title: string; info?: string }[] = []
+  const lines: { title: string; info?: string; exerciseId?: string }[] = []
   if (x.treadmillMin) lines.push({ title: `Aufwärmen Laufband`, info: `${x.treadmillMin} Min locker` })
   for (const pe of x.exercises ?? []) {
     const e = resolveExercise(pe.id, equipment)
-    lines.push({ title: e?.name ?? pe.name ?? pe.id, info: [`${pe.sets} × ${pe.reps}`, pe.note].filter(Boolean).join(' · ') })
+    lines.push({ title: e?.name ?? pe.name ?? pe.id, exerciseId: e?.id, info: [`${pe.sets} × ${pe.reps}`, pe.note].filter(Boolean).join(' · ') })
   }
   if (!x.exercises?.length && x.steps?.length) stepLines(x.steps, ftp).forEach((l) => lines.push({ title: l }))
   if (!lines.length) lines.push({ title: x.title, info: `${x.minutes} Min` })
@@ -106,7 +106,7 @@ export async function checklistFromSession(x: PlannedSession, equipment: Equipme
       createdAt: Date.now(),
       sessionId: x.id,
     })
-    await db.checklistItems.bulkAdd(lines.map((l, i) => ({ id: newId(), checklistId: id, order: i, title: l.title, info: l.info })))
+    await db.checklistItems.bulkAdd(lines.map((l, i) => ({ id: newId(), checklistId: id, order: i, title: l.title, info: l.info, exerciseId: l.exerciseId })))
   })
   return id
 }

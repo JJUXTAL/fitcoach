@@ -237,4 +237,16 @@ export function resolveExercise(id: string, available: Equipment[]): Exercise | 
   return e
 }
 
+const norm = (t: string) => t.toLowerCase().replace(/[^a-zäöüß0-9]/g, '')
+
+/** Übung zu einem Checklisten-Eintrag: per Id, sonst über den Namen */
+export function exerciseFor(item: { exerciseId?: string; title: string }): Exercise | undefined {
+  if (item.exerciseId) {
+    const e = exerciseById(item.exerciseId)
+    if (e) return e
+  }
+  const n = norm(item.title)
+  return n.length >= 4 ? EXERCISES.find((e) => norm(e.name) === n) : undefined
+}
+
 export const youtubeLink = (e: Exercise) => `https://www.youtube.com/results?search_query=${encodeURIComponent(e.name + ' Übung richtige Ausführung')}`

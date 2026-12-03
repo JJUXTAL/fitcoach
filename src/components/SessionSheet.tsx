@@ -1,12 +1,13 @@
 import { useState } from 'react'
-import { Check, ChevronDown, Download, ExternalLink, ListChecks, Mountain, RotateCcw, X } from 'lucide-react'
+import { Check, ChevronDown, Download, ListChecks, Mountain, RotateCcw, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { checklistFromSession } from '../lib/checklists'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type PlannedSession } from '../db'
 import { useSettings } from '../lib/settings'
 import { useAthlete, WEEKDAYS_LONG } from '../lib/athlete'
-import { resolveExercise, youtubeLink } from '../lib/exercises'
+import { resolveExercise } from '../lib/exercises'
+import { ExerciseInfo } from './ExerciseInfo'
 import { stepLines, toZwo } from '../lib/workouts'
 import { setSessionStatus, weekdayOf } from '../lib/planner'
 import { fmtDate } from '../lib/format'
@@ -106,28 +107,8 @@ export function SessionDetail({ session: x, onClose }: { session: PlannedSession
                     <ChevronDown size={18} className={`shrink-0 text-ink3 transition ${isOpen ? 'rotate-180' : ''}`} />
                   </button>
                   {isOpen && (
-                    <div className="space-y-2 px-4 pb-4 text-[14px] text-ink2">
-                      <p className="text-ink">{e.why}</p>
-                      <div>
-                        <p className="font-semibold text-ink">Ausführung</p>
-                        <ol className="list-decimal space-y-0.5 pl-5">
-                          {e.how.map((h, j) => (
-                            <li key={j}>{h}</li>
-                          ))}
-                        </ol>
-                      </div>
-                      <div>
-                        <p className="font-semibold text-ink">Tipps</p>
-                        <ul className="list-disc space-y-0.5 pl-5">
-                          {e.tips.map((h, j) => (
-                            <li key={j}>{h}</li>
-                          ))}
-                        </ul>
-                      </div>
-                      <p className="text-[13px]">Gerät: {e.equipment.length ? e.equipment.join(', ') : 'ohne'} · Bereich: {e.group}</p>
-                      <a href={youtubeLink(e)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-accent">
-                        Video-Anleitung suchen <ExternalLink size={14} />
-                      </a>
+                    <div className="px-4 pb-4">
+                      <ExerciseInfo e={e} />
                     </div>
                   )}
                 </div>
