@@ -1,11 +1,14 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Flag, Plus, CalendarDays, Sparkles } from 'lucide-react'
+import { Flag, Plus, CalendarDays } from 'lucide-react'
 import { db, newId, type Goal } from '../db'
 import { daysBetween, fmtDate, isoDay, toDate } from '../lib/format'
 import { useSettings } from '../lib/settings'
 import { hrZones, powerZones, type Zone } from '../lib/zones'
 import { Badge, Button, Card, Empty, Field, IconButton, Input, Page, Row, SectionTitle, Segmented, Sheet, TextArea, Toggle, List } from '../components/ui'
+import { PlanView } from '../components/PlanView'
+import { AthleteForm } from '../components/AthleteForm'
+import { useSearchParams } from 'react-router-dom'
 
 const FOCUS: { value: Goal['focus']; label: string }[] = [
   { value: 'rad', label: 'Rad' },
@@ -19,6 +22,8 @@ export default function Trainer() {
   const goals = useLiveQuery(() => db.goals.toArray(), [])
   const [editing, setEditing] = useState<Goal | 'new' | null>(null)
   const [zoneTab, setZoneTab] = useState<'watt' | 'puls'>('watt')
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState<'plan' | 'profil' | 'ziele'>((params.get('tab') as 'plan') || 'plan')
 
   const sorted = (goals ?? []).sort((a, b) => Number(b.active) - Number(a.active) || (a.eventDate ?? '9').localeCompare(b.eventDate ?? '9'))
 
@@ -26,19 +31,26 @@ export default function Trainer() {
     <Page
       title="Trainer"
       action={
-        <IconButton onClick={() => setEditing('new')} aria-label="Ziel hinzufügen">
-          <Plus size={20} />
-        </IconButton>
+        tab === 'ziele' ? (
+          <IconButton onClick={() => setEditing('new')} aria-label="Ziel hinzufügen">
+            <Plus size={20} />
+          </IconButton>
+        ) : undefined
       }
     >
-      <Card className="flex items-start gap-3 border border-dashed border-line bg-transparent">
-        <Sparkles className="mt-0.5 shrink-0 text-accent" size={20} />
-        <p className="text-sm text-ink2">
-          <b className="text-ink">Trainingsplan folgt in Phase 4.</b> Der Planer nutzt deine Ziele, Zonen, verfügbaren Tage ({s.weeklyHours} h/Woche) und
-          später die Strava-Daten. Planänderungen kommen als Vorschlag, den du annehmen oder ablehnen kannst.
-        </p>
-      </Card>
-
+      <Segmented
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: 'plan', label: 'Plan' },
+          { value: 'profil', label: 'Athletenprofil' },
+          { value: 'ziele', label: 'Ziele & Zonen' },
+        ]}
+      />
+      {tab === 'plan' && <PlanView />}
+      {tab === 'profil' && <AthleteForm />}
+      {tab === 'ziele' && (
+      <>
       <SectionTitle>Ziele</SectionTitle>
       {goals && goals.length === 0 ? (
         <Empty
@@ -96,6 +108,8 @@ export default function Trainer() {
           <p className="text-sm text-ink3">Max. Puls in den Einstellungen eintragen.</p>
         )}
       </Card>
+      </>
+      )}
 
       <Sheet open={editing !== null} onClose={() => setEditing(null)} title={editing === 'new' ? 'Neues Ziel' : 'Ziel bearbeiten'}>
         {editing !== null && <GoalForm key={editing === 'new' ? 'new' : editing.id} goal={editing === 'new' ? undefined : editing} onDone={() => setEditing(null)} />}

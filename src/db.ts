@@ -168,6 +168,73 @@ export const db = new Dexie('fitcoach-v2') as Dexie & {
   goals: EntityTable<Goal, 'id'>
   activities: EntityTable<Activity, 'id'>
   wellness: EntityTable<Wellness, 'id'>
+  plannedSessions: EntityTable<PlannedSession, 'id'>
+  proposals: EntityTable<Proposal, 'id'>
+}
+
+
+/* ---------- Trainingsplan (Phase 4) ---------- */
+
+export type PlanCategory = 'rad' | 'laufen' | 'kraft' | 'mobility'
+export type Intensity = 'erholung' | 'locker' | 'mittel' | 'hart'
+
+/** Abschnitt eines Rad-Workouts. Leistung als Anteil der FTP (1 = 100 %). */
+export interface WorkoutStep {
+  kind: 'warmup' | 'steady' | 'intervals' | 'cooldown'
+  dur: number // Sekunden (bei intervals: Gesamtdauer)
+  power?: number
+  from?: number
+  to?: number
+  repeat?: number
+  onDur?: number
+  onPower?: number
+  offDur?: number
+  offPower?: number
+  cadence?: number
+  text?: string
+}
+
+export interface PlannedExercise {
+  id: string // Schlüssel in der Übungsbibliothek
+  name?: string
+  sets: number
+  reps: string // z. B. "10", "30 s", "8 je Seite"
+  note?: string
+}
+
+export interface PlannedSession {
+  id: string
+  date: string // yyyy-mm-dd
+  time?: string // HH:MM
+  category: PlanCategory
+  workout: string // Schlüssel des Workout-Typs
+  title: string
+  minutes: number
+  intensity: Intensity
+  tss: number
+  description: string
+  steps?: WorkoutStep[]
+  exercises?: PlannedExercise[]
+  treadmillMin?: number
+  fixed?: boolean
+  blockWeek: number // 1–4 (4 = Entlastung)
+  status: 'geplant' | 'erledigt' | 'ausgelassen'
+  activityId?: string
+  source: 'regel' | 'vorschlag' | 'manuell'
+  outdoor?: string // Alternative draußen
+}
+
+export interface Proposal {
+  id: string
+  createdAt: number
+  date: string
+  type: 'erholung' | 'verpasst' | 'belastung'
+  title: string
+  reason: string
+  sessionId: string
+  swapWithId?: string
+  replacement?: Partial<PlannedSession>
+  status: 'offen' | 'angenommen' | 'abgelehnt'
 }
 
 db.version(1).stores({
@@ -180,9 +247,10 @@ db.version(1).stores({
   activities: 'id, startDate, type',
 })
 db.version(2).stores({ wellness: 'id, date' })
+db.version(3).stores({ plannedSessions: 'id, date', proposals: 'id, date, status' })
 
 /** Synchronisierte Tabellen und ihr Primärschlüssel */
-export const TABLES = ['kv', 'weights', 'checklists', 'checklistItems', 'runs', 'goals', 'activities', 'wellness'] as const
+export const TABLES = ['kv', 'weights', 'checklists', 'checklistItems', 'runs', 'goals', 'activities', 'wellness', 'plannedSessions', 'proposals'] as const
 export type TableName = (typeof TABLES)[number]
 export const primaryKey = (t: TableName) => (t === 'kv' ? 'key' : 'id')
 

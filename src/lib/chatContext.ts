@@ -3,6 +3,7 @@ import { age, isoDay } from './format'
 import { CATEGORIES, loadSeries, toSessions } from './load'
 import { computeRecovery } from './recovery'
 import { sportLabel } from './sports'
+import { getAthlete } from './athlete'
 
 const r1 = (n: number | null | undefined) => (n == null ? null : Math.round(n * 10) / 10)
 
@@ -11,11 +12,14 @@ const r1 = (n: number | null | undefined) => (n == null ? null : Math.round(n * 
  * Tabellen werden als Spalten + Zeilen übergeben, das spart Platz.
  */
 export async function buildChatContext(s: Settings, days = 730): Promise<string> {
-  const [acts, weights, wellness, goals] = await Promise.all([
+  const today = isoDay()
+  const [acts, weights, wellness, goals, athlete, plan] = await Promise.all([
     db.activities.toArray(),
     db.weights.orderBy('date').toArray(),
     db.wellness.orderBy('date').toArray(),
     db.goals.toArray(),
+    getAthlete(),
+    db.plannedSessions.where('date').between(isoDay(new Date(Date.now() - 7 * 864e5)), isoDay(new Date(Date.now() + 21 * 864e5)), true, true).sortBy('date'),
   ])
   const sessions = toSessions(acts, s).sort((a, b) => a.date - b.date)
   const cut = Date.now() - days * 864e5
@@ -39,7 +43,7 @@ export async function buildChatContext(s: Settings, days = 730): Promise<string>
   const wellCut = isoDay(new Date(Date.now() - Math.min(days, 180) * 864e5))
 
   return JSON.stringify({
-    heute: isoDay(),
+    heute: today,
     profil: {
       alter: age(s.birthDate),
       geschlecht: s.sex,
@@ -52,6 +56,26 @@ export async function buildChatContext(s: Settings, days = 730): Promise<string>
       zeitProWocheStunden: s.weeklyHours,
       trainingstage: ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].filter((_, i) => s.trainingDays[i]),
       sportarten: Object.entries(s.sports).filter(([, v]) => v).map(([k]) => k),
+    },
+    athletenprofil: {
+      freitext: athlete.freeText || null,
+      schwerpunkte: athlete.focus,
+      einschraenkungen: athlete.limitations || 'keine',
+      erfahrungKraft: athlete.experience,
+      zielgewichtKg: athlete.goalWeightKg,
+      verfuegbareMinutenMoBisSo: athlete.dayMinutes,
+      festeTermine: athlete.fixed.map((f) => ({ wochentag: ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'][f.weekday], uhrzeit: f.time, minuten: f.minutes, titel: f.title, rolle: f.role })),
+      wintermonate: athlete.winterMonths,
+      verteilungWinter: athlete.winterSplit,
+      verteilungSommer: athlete.summerSplit,
+      studioProWocheWinter: athlete.gymPerWeekWinter,
+      geraeteImStudio: athlete.equipment,
+      radDrinnenDraussen: athlete.indoorPreference,
+    },
+    trainingsplan: {
+      hinweis: 'Geplante Einheiten letzte Woche bis 3 Wochen voraus; blockWoche 4 = Entlastung',
+      spalten: ['datum', 'uhrzeit', 'kategorie', 'titel', 'minuten', 'intensitaet', 'tss', 'blockWoche', 'status'],
+      zeilen: plan.map((p) => [p.date, p.time ?? null, p.category, p.title, p.minutes, p.intensity, p.tss, p.blockWeek, p.date < today && p.status === 'geplant' ? 'verpasst' : p.status]),
     },
     ziele: goals.filter((g) => g.active).map((g) => ({ titel: g.title, schwerpunkt: g.focus, prioritaet: g.priority, termin: g.eventDate ?? null, notiz: g.notes ?? null })),
     kategorien: CATEGORIES.map((c) => `${c.key} = ${c.label}`),

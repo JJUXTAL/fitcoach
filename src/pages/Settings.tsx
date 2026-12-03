@@ -7,6 +7,7 @@ import { SPORTS } from '../lib/sports'
 import { age, isoDay } from '../lib/format'
 import { Page, SectionTitle, Segmented, Toggle, cx } from '../components/ui'
 import SyncSection from '../components/SyncSection'
+import { CalendarSection } from '../components/CalendarSection'
 import StravaSection from '../components/StravaSection'
 import IntervalsSection from '../components/IntervalsSection'
 import { useSyncStatus } from '../lib/sync'
@@ -205,9 +206,10 @@ export default function SettingsPage() {
         <Line label="KI-Chat" sub="Analyse-Chat unter Analytics – benötigt ANTHROPIC_API_KEY in Supabase">
           <Toggle checked={s.aiEnabled} onChange={(v) => set({ aiEnabled: v })} label="KI-Chat" />
         </Line>
-        <Line label="Trainings in Kalender exportieren" sub="Kalender-Abo, ab Phase 4">
+        <Line label="Trainings in Kalender exportieren" sub="Kalender-Abo für Outlook, iPhone & Co.">
           <Toggle checked={s.calendarExport} onChange={(v) => set({ calendarExport: v })} label="Kalender-Export" />
         </Line>
+        {s.calendarExport && <CalendarSection />}
       </Group>
 
       <SyncSection />
@@ -312,7 +314,7 @@ export default function SettingsPage() {
         }}
       />
 
-      <p className="pt-2 text-center text-xs text-ink3">FitCoach · Version 0.5.2</p>
+      <p className="pt-2 text-center text-xs text-ink3">FitCoach · Version 0.6.0</p>
 
       {msg && (
         <div className="animate-pop fixed inset-x-0 bottom-24 z-50 mx-auto w-fit rounded-full bg-ink px-4 py-2 text-sm font-medium text-bg shadow-lg">{msg}</div>

@@ -7,6 +7,7 @@
 // POST { action: 'disconnect' }           Verbindung trennen
 // POST { action: 'intervals-status' }     ist Intervals.icu eingerichtet?
 // POST { action: 'intervals-sync', days } Wellness-Werte (HRV, Ruhepuls, Schlaf …) der letzten n Tage holen
+// GET  ?action=ics&token=…              Kalender-Abo (Trainingsplan) für Outlook & Co.
 // POST { action: 'chat-status' }          ist der Analyse-Chat eingerichtet?
 // POST { action: 'chat', messages, context } Frage an Claude zu den eigenen Trainingsdaten
 //
@@ -43,6 +44,7 @@ Deno.serve(async (req) => {
   try {
     const url = new URL(req.url)
     if (req.method === 'GET' && (url.pathname.endsWith('/callback') || url.searchParams.get('action') === 'callback')) return await callback(url)
+    if (req.method === 'GET' && url.searchParams.get('action') === 'ics') return await ics(url.searchParams.get('token') ?? '')
     if (req.method !== 'POST') return json({ error: 'Methode nicht erlaubt' }, 405)
     if (!SERVICE_KEY) return json({ error: 'Server-Schlüssel fehlt: Secret Key als Secret SERVICE_KEY hinterlegen' }, 500)
 
@@ -347,4 +349,78 @@ async function chat(messages: unknown, context: unknown) {
     if (e instanceof Anthropic.APIError) throw new Error(`Claude-Fehler ${e.status}: ${e.message}`)
     throw e
   }
+}
+
+/* ---------------- Kalender-Abo (ICS) ---------------- */
+
+const icsEsc = (t: string) => t.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n')
+function fold(line: string) {
+  const out: string[] = []
+  let cur = ''
+  for (const ch of line) {
+    if (new TextEncoder().encode(cur + ch).length > 73) {
+      out.push(cur)
+      cur = ' ' + ch
+    } else cur += ch
+  }
+  out.push(cur)
+  return out.join('\r\n')
+}
+const icsDate = (date: string, time: string) => `${date.replace(/-/g, '')}T${time.replace(':', '')}00`
+function addMinutes(date: string, time: string, minutes: number) {
+  const [h, m] = time.split(':').map(Number)
+  const d = new Date(`${date}T00:00:00Z`)
+  d.setUTCMinutes(h * 60 + m + minutes)
+  return [d.toISOString().slice(0, 10), d.toISOString().slice(11, 16)] as const
+}
+
+const VTIMEZONE = [
+  'BEGIN:VTIMEZONE', 'TZID:Europe/Berlin',
+  'BEGIN:DAYLIGHT', 'TZOFFSETFROM:+0100', 'TZOFFSETTO:+0200', 'TZNAME:CEST', 'DTSTART:19700329T020000', 'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU', 'END:DAYLIGHT',
+  'BEGIN:STANDARD', 'TZOFFSETFROM:+0200', 'TZOFFSETTO:+0100', 'TZNAME:CET', 'DTSTART:19701025T030000', 'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU', 'END:STANDARD',
+  'END:VTIMEZONE',
+]
+
+async function ics(token: string): Promise<Response> {
+  const headers = { 'content-type': 'text/calendar; charset=utf-8', 'cache-control': 'no-cache' }
+  if (!/^[a-f0-9]{32,64}$/.test(token)) return new Response('Ungültiger Link', { status: 404 })
+  const db = admin()
+  const { data: cal } = await db.from('records').select('user_id').eq('tbl', 'kv').eq('id', 'calendar').eq('deleted', false).eq('data->value->>token', token).maybeSingle()
+  if (!cal) return new Response('Ungültiger Link', { status: 404 })
+  const uid = cal.user_id as string
+  const { data: st } = await db.from('records').select('data').eq('user_id', uid).eq('tbl', 'kv').eq('id', 'settings').maybeSingle()
+  const enabled = (st?.data as any)?.value?.calendarExport !== false
+  const from = new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10)
+  const { data: rows } = enabled
+    ? await db.from('records').select('data').eq('user_id', uid).eq('tbl', 'plannedSessions').eq('deleted', false).gte('data->>date', from)
+    : { data: [] }
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z'
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//FitCoach//Trainingsplan//DE', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:FitCoach Training', 'X-WR-TIMEZONE:Europe/Berlin', 'REFRESH-INTERVAL;VALUE=DURATION:PT2H', 'X-PUBLISHED-TTL:PT2H', ...VTIMEZONE]
+  for (const r of rows ?? []) {
+    const x = r.data as any
+    if (!x?.date || x.status === 'ausgelassen') continue
+    const time = x.time || '18:00'
+    const [ed, et] = addMinutes(x.date, time, x.minutes || 60)
+    const steps: string[] = (x.steps ?? []).map((s: any) =>
+      s.kind === 'intervals' ? `${s.repeat} × ${Math.round(s.onDur / 60)} Min @ ${Math.round(s.onPower * 100)} % FTP, Pause ${Math.round(s.offDur / 60)} Min` : `${Math.round(s.dur / 60)} Min ${s.text ?? ''}`,
+    )
+    const ex: string[] = (x.exercises ?? []).map((e: any) => `${e.name ?? e.id}: ${e.sets} × ${e.reps}`)
+    const desc = [x.description, steps.length ? 'Ablauf:\n' + steps.join('\n') : '', ex.length ? 'Übungen:\n' + ex.join('\n') : '', x.outdoor ? 'Draußen: ' + x.outdoor : '', `${x.minutes} Min · ${x.tss} TSS · Block-Woche ${x.blockWeek}/4`]
+      .filter(Boolean)
+      .join('\n\n')
+    const icon = x.category === 'rad' ? '🚴' : x.category === 'laufen' ? '🏃' : '🏋️'
+    lines.push(
+      'BEGIN:VEVENT',
+      `UID:${x.id}@fitcoach`,
+      `DTSTAMP:${stamp}`,
+      `DTSTART;TZID=Europe/Berlin:${icsDate(x.date, time)}`,
+      `DTEND;TZID=Europe/Berlin:${icsDate(ed, et)}`,
+      fold(`SUMMARY:${icsEsc(`${icon} ${x.title}${x.status === 'erledigt' ? ' ✓' : ''}`)}`),
+      fold(`DESCRIPTION:${icsEsc(desc)}`),
+      'TRANSP:OPAQUE',
+      'END:VEVENT',
+    )
+  }
+  lines.push('END:VCALENDAR')
+  return new Response(lines.join('\r\n') + '\r\n', { headers })
 }
