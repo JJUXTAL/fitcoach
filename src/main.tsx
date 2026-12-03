@@ -6,6 +6,18 @@ import App from './App.tsx'
 import { migrateLegacy } from './lib/migrate'
 import { startSync } from './lib/sync'
 import { startStravaAutoImport } from './lib/strava'
+import { registerSW } from 'virtual:pwa-register'
+
+// Updates aktiv suchen: beim Start, beim Zurückkehren in die App und stündlich
+registerSW({
+  immediate: true,
+  onRegisteredSW(_url, reg) {
+    if (!reg) return
+    const check = () => reg.update().catch(() => {})
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && check())
+    setInterval(check, 60 * 60_000)
+  },
+})
 
 migrateLegacy().finally(() => {
   startSync()

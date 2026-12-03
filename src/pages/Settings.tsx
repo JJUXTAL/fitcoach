@@ -309,7 +309,7 @@ export default function SettingsPage() {
         }}
       />
 
-      <p className="pt-2 text-center text-xs text-ink3">FitCoach · Version 0.3 (Phase 3)</p>
+      <p className="pt-2 text-center text-xs text-ink3">FitCoach · Version 0.3.1 (Phase 3)</p>
 
       {msg && (
         <div className="animate-pop fixed inset-x-0 bottom-24 z-50 mx-auto w-fit rounded-full bg-ink px-4 py-2 text-sm font-medium text-bg shadow-lg">{msg}</div>
