@@ -3,25 +3,6 @@ import { useEffect } from 'react'
 const isStandalone = () =>
   window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true
 
-/** Messwerte für die Diagnose in den Einstellungen */
-export function viewportInfo() {
-  const probe = document.createElement('div')
-  probe.style.cssText = 'position:fixed;top:0;height:100dvh;padding-bottom:env(safe-area-inset-bottom);padding-top:env(safe-area-inset-top);visibility:hidden'
-  document.body.appendChild(probe)
-  const cs = getComputedStyle(probe)
-  const info = {
-    screen: `${screen.width}×${screen.height}`,
-    window: `${window.innerWidth}×${window.innerHeight}`,
-    dvh: Math.round(probe.getBoundingClientRect().height - parseFloat(cs.paddingBottom) - parseFloat(cs.paddingTop)),
-    short: document.documentElement.classList.contains('ios-short'),
-    safeTop: cs.paddingTop,
-    safeBottom: cs.paddingBottom,
-    standalone: isStandalone(),
-  }
-  probe.remove()
-  return info
-}
-
 /**
  * iOS-Fehler in der Home-Bildschirm-App (durchscheinende Statusleiste): Das Fenster ist um die
  * Statusleiste zu kurz und der Bereich darunter wird nicht gezeichnet. Dann liegt der
