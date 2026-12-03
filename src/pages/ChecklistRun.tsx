@@ -7,6 +7,7 @@ import { discardRun, finishRun, startRun, toggleItem } from '../lib/checklists'
 import { fmtDate, fmtDuration, fmtTime } from '../lib/format'
 import { useSettings } from '../lib/settings'
 import { Badge, Button, Card, Empty, IconButton, Page, SectionTitle, Sheet, cx, List, Row } from '../components/ui'
+import { IntervalTimer } from '../components/IntervalTimer'
 
 function useNow(active: boolean) {
   const [now, setNow] = useState(Date.now())
@@ -83,6 +84,8 @@ export default function ChecklistRunPage() {
           </div>
         )}
       </Card>
+
+      <IntervalTimer />
 
       {items.length === 0 ? (
         <Empty

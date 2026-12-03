@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { Check, ChevronDown, Download, ExternalLink, Mountain, RotateCcw, X } from 'lucide-react'
+import { Check, ChevronDown, Download, ExternalLink, ListChecks, Mountain, RotateCcw, X } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { checklistFromSession } from '../lib/checklists'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type PlannedSession } from '../db'
 import { useSettings } from '../lib/settings'
@@ -33,6 +35,13 @@ export function SessionDetail({ session: x, onClose }: { session: PlannedSession
   const ftp = s.ftp ?? 250
   const [open, setOpen] = useState<string | null>(null)
   const act = useLiveQuery(() => (x.activityId ? db.activities.get(x.activityId) : undefined), [x.activityId])
+  const linked = useLiveQuery(async () => (await db.checklists.toArray()).some((c) => c.sessionId === x.id), [x.id])
+  const nav = useNavigate()
+  const toChecklist = async () => {
+    const id = await checklistFromSession(x, a?.equipment ?? [], ftp)
+    onClose()
+    nav(`/checklisten/${id}`)
+  }
 
   return (
     <div className="space-y-4">
@@ -133,6 +142,10 @@ export function SessionDetail({ session: x, onClose }: { session: PlannedSession
           Erledigt mit Strava-Aktivität: <b className="text-ink">{act.name}</b> ({Math.round(act.movingTimeS / 60)} Min)
         </p>
       )}
+
+      <Button variant="secondary" onClick={toChecklist}>
+        <ListChecks size={18} /> {linked ? 'Zur Checkliste' : 'Als Checkliste übernehmen'}
+      </Button>
 
       <div className="grid grid-cols-2 gap-2">
         {x.status !== 'erledigt' && (

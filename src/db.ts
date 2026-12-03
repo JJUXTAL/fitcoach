@@ -74,6 +74,7 @@ export interface Checklist {
   description?: string
   order: number
   createdAt: number
+  sessionId?: string // aus dem Trainingsplan übernommen
 }
 
 export interface ChecklistItem {

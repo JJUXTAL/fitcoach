@@ -1,4 +1,8 @@
-import { db, newId, type ChecklistRun } from '../db'
+import { db, newId, type ChecklistRun, type PlannedSession } from '../db'
+import { resolveExercise } from './exercises'
+import type { Equipment } from './athlete'
+import { stepLines } from './workouts'
+import { fmtDate } from './format'
 
 export async function createChecklist(name: string): Promise<string> {
   const count = await db.checklists.count()
@@ -66,9 +70,43 @@ export async function finishRun(runId: string): Promise<ChecklistRun | undefined
     items: items.map((i) => ({ title: i.title, info: i.info, checked: checked.has(i.id!) })),
   }
   await db.runs.update(runId, patch)
+  // Aus dem Plan übernommene Liste abgeschlossen → Einheit als erledigt markieren
+  if (cl?.sessionId) {
+    const ps = await db.plannedSessions.get(cl.sessionId)
+    if (ps && ps.status === 'geplant') await db.plannedSessions.update(ps.id, { status: 'erledigt' })
+  }
   return { ...run, ...patch }
 }
 
 export async function discardRun(runId: string) {
   await db.runs.delete(runId)
+}
+
+/** Inhalt einer Plan-Einheit als Checkliste anlegen (oder die bereits übernommene zurückgeben) */
+export async function checklistFromSession(x: PlannedSession, equipment: Equipment[], ftp: number): Promise<string> {
+  const existing = (await db.checklists.toArray()).find((c) => c.sessionId === x.id)
+  if (existing) return existing.id
+  const lines: { title: string; info?: string }[] = []
+  if (x.treadmillMin) lines.push({ title: `Aufwärmen Laufband`, info: `${x.treadmillMin} Min locker` })
+  for (const pe of x.exercises ?? []) {
+    const e = resolveExercise(pe.id, equipment)
+    lines.push({ title: e?.name ?? pe.name ?? pe.id, info: [`${pe.sets} × ${pe.reps}`, pe.note].filter(Boolean).join(' · ') })
+  }
+  if (!x.exercises?.length && x.steps?.length) stepLines(x.steps, ftp).forEach((l) => lines.push({ title: l }))
+  if (!lines.length) lines.push({ title: x.title, info: `${x.minutes} Min` })
+
+  const id = newId()
+  const count = await db.checklists.count()
+  await db.transaction('rw', db.checklists, db.checklistItems, async () => {
+    await db.checklists.add({
+      id,
+      name: `${x.title} · ${fmtDate(x.date)}`,
+      description: `Aus dem Trainingsplan: ${x.description}`,
+      order: count,
+      createdAt: Date.now(),
+      sessionId: x.id,
+    })
+    await db.checklistItems.bulkAdd(lines.map((l, i) => ({ id: newId(), checklistId: id, order: i, title: l.title, info: l.info })))
+  })
+  return id
 }
