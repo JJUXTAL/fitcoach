@@ -10,4 +10,4 @@ export const SUPABASE_KEY: string = import.meta.env.VITE_SUPABASE_KEY || 'sb_pub
 export const syncConfigured = () => !!SUPABASE_URL && !!SUPABASE_KEY
 
 /** Client-ID der eigenen Strava-API-App (öffentlich, kein Geheimnis). Das Client Secret liegt nur in Supabase. */
-export const STRAVA_CLIENT_ID: string = import.meta.env.VITE_STRAVA_CLIENT_ID || ''
+export const STRAVA_CLIENT_ID: string = import.meta.env.VITE_STRAVA_CLIENT_ID || '303081'
