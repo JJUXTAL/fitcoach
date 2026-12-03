@@ -51,8 +51,8 @@ export default function Data() {
         onChange={setTab}
         options={[
           { value: 'trainings', label: 'Trainings' },
-          { value: 'koerper', label: 'Körper' },
-          { value: 'wellness', label: 'Erholung' },
+          { value: 'koerper', label: 'Body' },
+          { value: 'wellness', label: 'Insights' },
           { value: 'chat', label: 'Chat' },
         ]}
       />
