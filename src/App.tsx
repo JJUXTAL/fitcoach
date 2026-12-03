@@ -1,5 +1,5 @@
-import { useEffect } from 'react'
-import { Route, Routes } from 'react-router-dom'
+import { useEffect, useRef } from 'react'
+import { Route, Routes, useLocation } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from './db'
 import { useSettings } from './lib/settings'
@@ -37,8 +37,16 @@ export default function App() {
   const activeRuns = useLiveQuery(() => db.runs.filter((r) => r.endedAt === null).count(), [], 0)
   useWakeLock(s.keepAwake === 'immer' || (s.keepAwake === 'checkliste' && activeRuns > 0))
 
+  // Nur der Inhaltsbereich scrollt – die Menüleiste sitzt fest darunter (iOS verschiebt sonst fixierte Leisten)
+  const main = useRef<HTMLElement>(null)
+  const { pathname } = useLocation()
+  useEffect(() => {
+    main.current?.scrollTo(0, 0)
+  }, [pathname])
+
   return (
-    <div className="min-h-dvh">
+    <div className="app-shell flex flex-col">
+      <main ref={main} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
       <Routes>
         <Route path="/" element={<Dashboard />} />
         <Route path="/daten" element={<Data />} />
@@ -49,6 +57,7 @@ export default function App() {
         <Route path="/einstellungen" element={<SettingsPage />} />
         <Route path="/strava-ergebnis" element={<StravaResult />} />
       </Routes>
+      </main>
       <TabBar />
     </div>
   )

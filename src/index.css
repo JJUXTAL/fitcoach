@@ -52,6 +52,15 @@ body {
   color: var(--ink);
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* App-Rahmen: füllt den Bildschirm, gescrollt wird nur <main> */
+.app-shell {
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
 }
 
 body {

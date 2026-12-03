@@ -12,7 +12,7 @@ const tabs = [
 
 export default function TabBar() {
   return (
-    <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-line bg-bg/85 backdrop-blur-xl">
+    <nav className="pb-safe z-40 shrink-0 border-t border-line bg-bg">
       <div className="mx-auto flex max-w-3xl">
         {tabs.map(({ to, label, icon: Icon }) => (
           <NavLink

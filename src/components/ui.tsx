@@ -9,7 +9,7 @@ export function cx(...c: (string | false | null | undefined)[]) {
 export function Page({ title, back, action, children }: { title: string; back?: boolean; action?: ReactNode; children: ReactNode }) {
   const nav = useNavigate()
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 pb-28 pt-safe">
+    <div className="mx-auto w-full max-w-3xl px-4 pb-8 pt-safe">
       <header className="flex items-end justify-between gap-3 pb-4 pt-2">
         <div className="flex min-w-0 items-center gap-1">
           {back && (
