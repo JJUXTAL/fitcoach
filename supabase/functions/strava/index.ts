@@ -312,7 +312,7 @@ async function chat(messages: unknown, context: unknown) {
   try {
     // deno-lint-ignore no-explicit-any
     const params: any = {
-      model: 'claude-opus-5-5',
+      model: 'claude-sonnet-5-5',
       max_tokens: 16000,
       output_config: { effort: 'medium' },
       betas: ['server-side-fallback-2026-07-01'],
