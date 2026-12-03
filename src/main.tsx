@@ -6,6 +6,7 @@ import App from './App.tsx'
 import { migrateLegacy } from './lib/migrate'
 import { startSync } from './lib/sync'
 import { startStravaAutoImport } from './lib/strava'
+import { startIntervalsAutoImport } from './lib/intervals'
 import { registerSW } from 'virtual:pwa-register'
 
 // Updates aktiv suchen: beim Start, beim Zurückkehren in die App und stündlich
@@ -22,6 +23,7 @@ registerSW({
 migrateLegacy().finally(() => {
   startSync()
   startStravaAutoImport()
+  startIntervalsAutoImport()
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <HashRouter>

@@ -16,6 +16,8 @@ Trainer mit Zielen und Zonen sowie sortierbare Checklisten fürs Training.
 - Synchronisation iPhone ↔ iPad über Supabase (Login, automatischer Abgleich, Sofort-Update)
 - Strava-Import (automatisch beim Öffnen der App), Trainingstabelle mit Filter und TSS
 - Übersicht: Fitness / Ermüdung / Form (CTL/ATL/TSB), Wochenumfang nach Sportart
+- Intervals.icu: Garmin-Gesundheitswerte (HRV, Ruhepuls, Schlaf …) und Erholungs-Einschätzung
+- CSV-Import für Waagen-Daten (z. B. VitaDock Online)
 
 ## Fahrplan
 
@@ -58,3 +60,10 @@ Bei jedem Push auf `main` wird die App automatisch über GitHub Actions auf GitH
    „Verify JWT“ ausschalten.
 4. Edge Functions → Secrets: `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET`, `APP_URL`.
 5. Client-ID in `src/config.ts` (`STRAVA_CLIENT_ID`) eintragen.
+
+## Intervals.icu einrichten
+
+1. Intervals.icu-Konto anlegen und Garmin Connect verbinden.
+2. Intervals.icu → Settings → Developer Settings → API-Key erzeugen.
+3. Supabase → Edge Functions → Secrets: `INTERVALS_API_KEY` (und `INTERVALS_ATHLETE_ID`, z. B. `i12345`).
+4. Aktuellen Code von `supabase/functions/strava/index.ts` in die Funktion einspielen.

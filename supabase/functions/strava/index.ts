@@ -1,11 +1,15 @@
-// FitCoach – Supabase Edge Function „strava“
+// FitCoach – Supabase Edge Function (Strava + Intervals.icu)
+// Im Supabase-Projekt als „bright-responder“ angelegt.
 //
 // GET  /strava/callback?code=…&state=…     Rückleitung von Strava nach der Anmeldung (ohne Login-Token)
 // POST { action: 'status' }               Verbindungsstatus
 // POST { action: 'sync', full?: boolean } neue Aktivitäten von Strava holen und in `records` speichern
 // POST { action: 'disconnect' }           Verbindung trennen
+// POST { action: 'intervals-status' }     ist Intervals.icu eingerichtet?
+// POST { action: 'intervals-sync', days } Wellness-Werte (HRV, Ruhepuls, Schlaf …) der letzten n Tage holen
 //
 // Benötigte Secrets (Edge Functions → Secrets): STRAVA_CLIENT_ID, STRAVA_CLIENT_SECRET, APP_URL
+// Für Intervals.icu: INTERVALS_API_KEY (optional INTERVALS_ATHLETE_ID, Standard: Konto des Schlüssels)
 // Einstellung der Funktion: „Verify JWT“ AUS (die Funktion prüft das Login selbst).
 
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
@@ -15,6 +19,8 @@ const SERVICE_KEY = Deno.env.get('SERVICE_KEY') || Deno.env.get('SUPABASE_SERVIC
 const CLIENT_ID = Deno.env.get('STRAVA_CLIENT_ID') ?? ''
 const CLIENT_SECRET = Deno.env.get('STRAVA_CLIENT_SECRET') ?? ''
 const APP_URL = Deno.env.get('APP_URL') ?? ''
+const INTERVALS_KEY = Deno.env.get('INTERVALS_API_KEY') ?? ''
+const INTERVALS_ATHLETE = Deno.env.get('INTERVALS_ATHLETE_ID') || '0'
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -33,7 +39,6 @@ Deno.serve(async (req) => {
     const url = new URL(req.url)
     if (req.method === 'GET' && (url.pathname.endsWith('/callback') || url.searchParams.get('action') === 'callback')) return await callback(url)
     if (req.method !== 'POST') return json({ error: 'Methode nicht erlaubt' }, 405)
-    if (!CLIENT_ID || !CLIENT_SECRET) return json({ error: 'Secrets STRAVA_CLIENT_ID / STRAVA_CLIENT_SECRET fehlen in Supabase' }, 500)
     if (!SERVICE_KEY) return json({ error: 'Server-Schlüssel fehlt: Secret Key als Secret SERVICE_KEY hinterlegen' }, 500)
 
     // Login prüfen
@@ -44,6 +49,11 @@ Deno.serve(async (req) => {
     const uid = userData.user.id
 
     const body = await req.json().catch(() => ({}))
+    if (String(body.action).startsWith('intervals-')) {
+      if (body.action === 'intervals-status') return json(await intervalsStatus())
+      if (body.action === 'intervals-sync') return json(await intervalsSync(db, uid, Number(body.days) || 14))
+    }
+    if (!CLIENT_ID || !CLIENT_SECRET) return json({ error: 'Secrets STRAVA_CLIENT_ID / STRAVA_CLIENT_SECRET fehlen in Supabase' }, 500)
     switch (body.action) {
       case 'status':
         return json(await status(db, uid))
@@ -200,4 +210,66 @@ async function sync(db: SupabaseClient, uid: string, full: boolean) {
   }
   await db.from('strava_connections').update({ last_activity_at: newest, last_sync: new Date().toISOString() }).eq('user_id', uid)
   return { connected: true, athlete: c.athlete_name, imported, rateLimited, lastSync: new Date().toISOString() }
+}
+
+/* ---------------- Intervals.icu (Garmin-Wellness) ---------------- */
+
+const icuHeaders = () => ({ Authorization: 'Basic ' + btoa(`API_KEY:${INTERVALS_KEY}`), Accept: 'application/json' })
+const day = (d: Date) => d.toISOString().slice(0, 10)
+
+async function intervalsStatus() {
+  if (!INTERVALS_KEY) return { configured: false }
+  const res = await fetch(`https://intervals.icu/api/v1/athlete/${INTERVALS_ATHLETE}`, { headers: icuHeaders() })
+  if (!res.ok) return { configured: true, connected: false, error: `Intervals.icu antwortet mit ${res.status} – API-Schlüssel prüfen` }
+  const a = await res.json()
+  return { configured: true, connected: true, athlete: a.name ?? a.firstname ?? null, athleteId: a.id ?? null }
+}
+
+// deno-lint-ignore no-explicit-any
+const n = (v: any) => (typeof v === 'number' && Number.isFinite(v) && v !== 0 ? v : undefined)
+
+async function intervalsSync(db: SupabaseClient, uid: string, days: number) {
+  if (!INTERVALS_KEY) return { configured: false, imported: 0 }
+  days = Math.min(Math.max(days, 1), 730)
+  const newest = new Date()
+  const oldest = new Date(Date.now() - days * 86400000)
+  const url = `https://intervals.icu/api/v1/athlete/${INTERVALS_ATHLETE}/wellness?oldest=${day(oldest)}&newest=${day(newest)}`
+  const res = await fetch(url, { headers: icuHeaders() })
+  if (!res.ok) throw new Error(`Intervals.icu-Fehler ${res.status}: ${(await res.text()).slice(0, 200)}`)
+  const list = await res.json()
+  if (!Array.isArray(list)) return { configured: true, imported: 0 }
+  const records = list
+    .filter((w) => w?.id)
+    .map((w) => {
+      const data = {
+        id: w.id,
+        date: w.id,
+        restingHR: n(w.restingHR),
+        hrv: n(w.hrv),
+        hrvSDNN: n(w.hrvSDNN),
+        sleepSecs: n(w.sleepSecs),
+        sleepScore: n(w.sleepScore),
+        sleepQuality: n(w.sleepQuality),
+        avgSleepingHR: n(w.avgSleepingHR),
+        weight: n(w.weight),
+        bodyFat: n(w.bodyFat),
+        vo2max: n(w.vo2max),
+        systolic: n(w.systolic),
+        diastolic: n(w.diastolic),
+        steps: n(w.steps),
+        readiness: n(w.readiness),
+        spO2: n(w.spO2),
+        respiration: n(w.respiration),
+        stress: n(w.stress),
+        source: 'intervals',
+      }
+      return { user_id: uid, tbl: 'wellness', id: w.id, data, deleted: false }
+    })
+    // nur Tage mit mindestens einem Messwert
+    .filter((r) => Object.entries(r.data).some(([k, v]) => !['id', 'date', 'source'].includes(k) && v !== undefined))
+  for (let i = 0; i < records.length; i += 500) {
+    const { error } = await db.from('records').upsert(records.slice(i, i + 500), { onConflict: 'user_id,tbl,id' })
+    if (error) throw new Error(error.message)
+  }
+  return { configured: true, imported: records.length, lastSync: new Date().toISOString() }
 }

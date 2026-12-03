@@ -1,22 +1,27 @@
 import { useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Plus, Scale, Activity as ActivityIcon, Trash2, RefreshCw, CalendarRange, Upload } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
-import { db, newId, type WeightEntry } from '../db'
+import { Plus, Scale, Activity as ActivityIcon, Trash2, RefreshCw, CalendarRange, Upload, HeartPulse } from 'lucide-react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { db, newId, type WeightEntry, type Wellness } from '../db'
 import { fmtDate, fmtDuration, fmtHours, fmtNum, isoDay, fmtTime, startOfWeek, toDate } from '../lib/format'
 import { CATEGORIES, toSessions, type Category } from '../lib/load'
 import { importStrava, useStrava } from '../lib/strava'
 import { importMeasurements, parseScaleCsv, type CsvPreview } from '../lib/csvImport'
+import { computeRecovery } from '../lib/recovery'
+import { RecoveryCard } from '../components/RecoveryCard'
+import { WellnessChart } from '../components/WellnessCharts'
+import { useIntervals } from '../lib/intervals'
 import { useSettings } from '../lib/settings'
 import { bmi } from '../lib/zones'
 import { Button, Card, Empty, Field, IconButton, Input, Page, Segmented, SectionTitle, Sheet } from '../components/ui'
 import { WeightChart } from '../components/WeightChart'
 import { sportLabel } from '../lib/sports'
 
-type Tab = 'trainings' | 'koerper'
+type Tab = 'trainings' | 'koerper' | 'wellness'
 
 export default function Data() {
-  const [tab, setTab] = useState<Tab>('trainings')
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState<Tab>((params.get('tab') as Tab) || 'trainings')
   const [adding, setAdding] = useState(false)
   return (
     <Page
@@ -35,9 +40,10 @@ export default function Data() {
         options={[
           { value: 'trainings', label: 'Trainings' },
           { value: 'koerper', label: 'Körper' },
+          { value: 'wellness', label: 'Erholung' },
         ]}
       />
-      {tab === 'trainings' ? <Trainings /> : <Body adding={adding} setAdding={setAdding} />}
+      {tab === 'trainings' ? <Trainings /> : tab === 'koerper' ? <Body adding={adding} setAdding={setAdding} /> : <WellnessView />}
     </Page>
   )
 }
@@ -534,5 +540,104 @@ function CsvImport({ onDone }: { onDone: () => void }) {
         </>
       )}
     </div>
+  )
+}
+
+/* ---------------- Erholung / Wellness ---------------- */
+
+function WellnessView() {
+  const nav = useNavigate()
+  const st = useIntervals()
+  const all = useLiveQuery(() => db.wellness.orderBy('date').toArray(), [])
+  const [range, setRange] = useState<Range>('90')
+  if (!all) return null
+  if (all.length === 0) {
+    return (
+      <Empty
+        icon={<HeartPulse size={40} />}
+        title="Noch keine Erholungswerte"
+        text={
+          st.connected
+            ? 'Intervals.icu ist verbunden, hat aber noch keine Werte geliefert. Prüfe in Intervals.icu unter „Wellness“, ob Garmin die Daten überträgt.'
+            : 'HRV, Ruhepuls und Schlaf kommen von deiner Garmin über Intervals.icu. Richte die Verbindung in den Einstellungen ein.'
+        }
+        action={!st.connected ? <Button onClick={() => nav('/einstellungen')}>Zu den Einstellungen</Button> : undefined}
+      />
+    )
+  }
+  const from = range === 'all' ? '' : isoDay(new Date(Date.now() - Number(range) * 86400000))
+  const data = all.filter((w) => w.date >= from)
+  const rec = computeRecovery(all)
+  const band = (b?: { mean: number; sd: number } | null): [number, number] | null => (b ? [b.mean - b.sd, b.mean + b.sd] : null)
+  const has = (k: keyof Wellness) => data.some((w) => w[k] != null)
+  const rows = [...data].reverse()
+
+  return (
+    <>
+      {rec && <RecoveryCard r={rec} />}
+      <Segmented<Range>
+        value={range}
+        onChange={setRange}
+        options={[
+          { value: '30', label: '30 T' },
+          { value: '90', label: '90 T' },
+          { value: '365', label: '1 J' },
+          { value: 'all', label: 'Alle' },
+        ]}
+      />
+      {has('hrv') && (
+        <Card>
+          <h3 className="font-semibold">HRV (nächtlich)</h3>
+          <p className="mb-2 text-xs text-ink3">Band = dein Normalbereich der letzten 60 Tage</p>
+          <WellnessChart data={data} field="hrv" unit="ms" color="var(--s1)" band={band(rec?.hrvBase)} />
+        </Card>
+      )}
+      {has('restingHR') && (
+        <Card>
+          <h3 className="mb-2 font-semibold">Ruhepuls</h3>
+          <WellnessChart data={data} field="restingHR" unit="bpm" color="var(--s2)" band={band(rec?.rhrBase)} />
+        </Card>
+      )}
+      {has('sleepSecs') && (
+        <Card>
+          <h3 className="mb-2 font-semibold">Schlafdauer</h3>
+          <WellnessChart data={data.slice(-60)} field="sleepH" unit="h" color="var(--s3)" bars />
+        </Card>
+      )}
+      <SectionTitle>Tageswerte</SectionTitle>
+      <div className="overflow-x-auto rounded-2xl bg-card">
+        <table className="tabular w-full min-w-[560px] text-sm">
+          <thead>
+            <tr className="border-b border-line text-left text-[12px] uppercase tracking-wide text-ink3">
+              <th className="px-4 py-2.5 font-semibold">Datum</th>
+              <th className="px-2 py-2.5 text-right font-semibold">HRV</th>
+              <th className="px-2 py-2.5 text-right font-semibold">Ruhepuls</th>
+              <th className="px-2 py-2.5 text-right font-semibold">Schlaf</th>
+              {has('sleepScore') && <th className="px-2 py-2.5 text-right font-semibold">Score</th>}
+              {has('vo2max') && <th className="px-2 py-2.5 text-right font-semibold">VO2max</th>}
+              {has('steps') && <th className="px-2 py-2.5 text-right font-semibold">Schritte</th>}
+              {has('systolic') && <th className="px-2 py-2.5 text-right font-semibold">Blutdruck</th>}
+              {has('weight') && <th className="px-4 py-2.5 text-right font-semibold">kg</th>}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {rows.map((w) => (
+              <tr key={w.id}>
+                <td className="whitespace-nowrap px-4 py-2.5">{fmtDate(w.date)}</td>
+                <td className="px-2 py-2.5 text-right">{w.hrv ? Math.round(w.hrv) : '–'}</td>
+                <td className="px-2 py-2.5 text-right">{w.restingHR ? Math.round(w.restingHR) : '–'}</td>
+                <td className="px-2 py-2.5 text-right">{w.sleepSecs ? fmtHours(w.sleepSecs) : '–'}</td>
+                {has('sleepScore') && <td className="px-2 py-2.5 text-right">{w.sleepScore ? Math.round(w.sleepScore) : '–'}</td>}
+                {has('vo2max') && <td className="px-2 py-2.5 text-right">{w.vo2max ? fmtNum(w.vo2max, 0) : '–'}</td>}
+                {has('steps') && <td className="px-2 py-2.5 text-right">{w.steps ? w.steps.toLocaleString('de-DE') : '–'}</td>}
+                {has('systolic') && <td className="px-2 py-2.5 text-right">{w.systolic ? `${w.systolic}/${w.diastolic ?? '–'}` : '–'}</td>}
+                {has('weight') && <td className="px-4 py-2.5 text-right">{w.weight ? fmtNum(w.weight) : '–'}</td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="px-1 text-xs text-ink3">Die Erholungs-Einschätzung ist eine Orientierung aus HRV, Ruhepuls und Schlaf im Vergleich zu deinen eigenen Werten – keine medizinische Bewertung.</p>
+    </>
   )
 }

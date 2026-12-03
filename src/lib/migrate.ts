@@ -1,5 +1,7 @@
 import Dexie from 'dexie'
-import { db, newId, TABLES } from '../db'
+import { db, newId } from '../db'
+
+const LEGACY_TABLES = ['kv', 'weights', 'checklists', 'checklistItems', 'runs', 'goals', 'activities']
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Tables = Record<string, any[]>
@@ -50,10 +52,10 @@ export async function migrateLegacy(): Promise<void> {
     })
     await old.open()
     const raw: Tables = {}
-    for (const t of TABLES) raw[t] = await old.table(t).toArray()
+    for (const t of LEGACY_TABLES) raw[t] = await old.table(t).toArray()
     const data = convertLegacy(raw)
     await db.transaction('rw', db.tables, async () => {
-      for (const t of TABLES) await db.table(t).bulkPut(data[t])
+      for (const t of LEGACY_TABLES) await db.table(t).bulkPut(data[t])
     })
     old.close()
     await Dexie.delete('fitcoach')

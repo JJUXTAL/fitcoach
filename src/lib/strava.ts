@@ -29,7 +29,7 @@ async function setState(patch: Partial<StravaState>) {
   await db.kv.put({ key: KV_KEY, value: { ...cur, ...patch } })
 }
 
-async function call<T>(action: string, extra: Record<string, unknown> = {}): Promise<T> {
+export async function call<T>(action: string, extra: Record<string, unknown> = {}): Promise<T> {
   if (!supabase) throw new Error('Synchronisation ist nicht eingerichtet')
   const { data, error } = await supabase.functions.invoke(STRAVA_FUNCTION, { body: { action, ...extra } })
   if (error) {

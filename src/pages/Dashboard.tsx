@@ -11,6 +11,8 @@ import { WeightChart } from '../components/WeightChart'
 import { FormChart, WeeklyVolumeChart } from '../components/LoadCharts'
 import { formLabel, loadSeries, toSessions, weeklyVolume } from '../lib/load'
 import { useStrava } from '../lib/strava'
+import { computeRecovery } from '../lib/recovery'
+import { RecoveryCard } from '../components/RecoveryCard'
 
 function greeting() {
   const h = new Date().getHours()
@@ -40,6 +42,7 @@ export default function Dashboard() {
       load: loadSeries(sessions, 90),
       volume: weeklyVolume(sessions, 12),
       hasSessions: sessions.length > 0,
+      recovery: computeRecovery(await db.wellness.toArray()),
       weekSeconds,
       nextGoal: goals[0],
       activeRun,
@@ -71,6 +74,8 @@ export default function Dashboard() {
           <ChevronRight size={20} />
         </Card>
       )}
+
+      {d.recovery && <RecoveryCard r={d.recovery} onClick={() => nav('/daten?tab=wellness')} />}
 
       <div className="grid grid-cols-2 gap-3">
         <Stat

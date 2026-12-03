@@ -8,6 +8,7 @@ import { age, isoDay } from '../lib/format'
 import { Page, SectionTitle, Segmented, Toggle, cx } from '../components/ui'
 import SyncSection from '../components/SyncSection'
 import StravaSection from '../components/StravaSection'
+import IntervalsSection from '../components/IntervalsSection'
 import { useSyncStatus } from '../lib/sync'
 
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
@@ -213,6 +214,8 @@ export default function SettingsPage() {
 
       <StravaSection />
 
+      <IntervalsSection />
+
       <SectionTitle>Bildschirm & Checklisten</SectionTitle>
       <Group footer={wakeSupported ? undefined : 'Dieser Browser unterstützt „Bildschirm wach halten“ nicht.'}>
         <div className="px-4 py-3">
@@ -309,7 +312,7 @@ export default function SettingsPage() {
         }}
       />
 
-      <p className="pt-2 text-center text-xs text-ink3">FitCoach · Version 0.3.3 (Phase 3)</p>
+      <p className="pt-2 text-center text-xs text-ink3">FitCoach · Version 0.4.0</p>
 
       {msg && (
         <div className="animate-pop fixed inset-x-0 bottom-24 z-50 mx-auto w-fit rounded-full bg-ink px-4 py-2 text-sm font-medium text-bg shadow-lg">{msg}</div>

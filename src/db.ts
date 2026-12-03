@@ -128,6 +128,30 @@ export interface Activity {
   stravaId?: number
 }
 
+/** Tageswerte aus Intervals.icu (Garmin): HRV, Ruhepuls, Schlaf … */
+export interface Wellness {
+  id: string // yyyy-mm-dd
+  date: string
+  restingHR?: number
+  hrv?: number // RMSSD ms
+  hrvSDNN?: number
+  sleepSecs?: number
+  sleepScore?: number
+  sleepQuality?: number
+  avgSleepingHR?: number
+  weight?: number
+  bodyFat?: number
+  vo2max?: number
+  systolic?: number
+  diastolic?: number
+  steps?: number
+  readiness?: number
+  spO2?: number
+  respiration?: number
+  stress?: number
+  source: 'intervals'
+}
+
 export interface KV {
   key: string
   value: unknown
@@ -143,6 +167,7 @@ export const db = new Dexie('fitcoach-v2') as Dexie & {
   runs: EntityTable<ChecklistRun, 'id'>
   goals: EntityTable<Goal, 'id'>
   activities: EntityTable<Activity, 'id'>
+  wellness: EntityTable<Wellness, 'id'>
 }
 
 db.version(1).stores({
@@ -154,9 +179,10 @@ db.version(1).stores({
   goals: 'id, eventDate',
   activities: 'id, startDate, type',
 })
+db.version(2).stores({ wellness: 'id, date' })
 
 /** Synchronisierte Tabellen und ihr Primärschlüssel */
-export const TABLES = ['kv', 'weights', 'checklists', 'checklistItems', 'runs', 'goals', 'activities'] as const
+export const TABLES = ['kv', 'weights', 'checklists', 'checklistItems', 'runs', 'goals', 'activities', 'wellness'] as const
 export type TableName = (typeof TABLES)[number]
 export const primaryKey = (t: TableName) => (t === 'kv' ? 'key' : 'id')
 
