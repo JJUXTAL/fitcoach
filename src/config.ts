@@ -8,3 +8,6 @@ export const SUPABASE_URL: string = import.meta.env.VITE_SUPABASE_URL || 'https:
 export const SUPABASE_KEY: string = import.meta.env.VITE_SUPABASE_KEY || 'sb_publishable_LWfMpGUy_NvBVsBENwsd2A_PYTCRVAL'
 
 export const syncConfigured = () => !!SUPABASE_URL && !!SUPABASE_KEY
+
+/** Client-ID der eigenen Strava-API-App (öffentlich, kein Geheimnis). Das Client Secret liegt nur in Supabase. */
+export const STRAVA_CLIENT_ID: string = import.meta.env.VITE_STRAVA_CLIENT_ID || ''

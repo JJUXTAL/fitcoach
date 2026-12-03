@@ -121,6 +121,8 @@ export interface Activity {
   kilojoules?: number
   calories?: number
   sufferScore?: number
+  trainer?: boolean
+  stravaId?: number
 }
 
 export interface KV {

@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Plus, Scale, Activity as ActivityIcon, Trash2 } from 'lucide-react'
+import { Plus, Scale, Activity as ActivityIcon, Trash2, RefreshCw } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { db, newId, type WeightEntry } from '../db'
-import { fmtDate, fmtDuration, fmtNum, isoDay, fmtTime } from '../lib/format'
+import { fmtDate, fmtDuration, fmtHours, fmtNum, isoDay, fmtTime } from '../lib/format'
+import { CATEGORIES, toSessions, type Category } from '../lib/load'
+import { importStrava, useStrava } from '../lib/strava'
 import { useSettings } from '../lib/settings'
 import { bmi } from '../lib/zones'
 import { Button, Card, Empty, Field, IconButton, Input, Page, Segmented, SectionTitle, Sheet } from '../components/ui'
@@ -40,89 +43,131 @@ export default function Data() {
 
 /* ---------------- Trainings ---------------- */
 
-interface TrainingRow {
-  key: string
-  date: number
-  sport: string
-  name: string
-  durationMs: number
-  distanceKm?: number
-  elevation?: number
-  avgHr?: number
-  avgPower?: number
-}
+type CatFilter = 'alle' | Category
 
 function Trainings() {
-  const rows = useLiveQuery(async () => {
+  const settings = useSettings()
+  const strava = useStrava()
+  const nav = useNavigate()
+  const [filter, setFilter] = useState<CatFilter>('alle')
+  const [limit, setLimit] = useState(100)
+  const sessions = useLiveQuery(async () => {
     const acts = await db.activities.toArray()
     const runs = await db.runs.filter((r) => r.endedAt !== null).toArray()
-    const out: TrainingRow[] = [
-      ...acts.map((a) => ({
-        key: a.id,
-        date: a.startDate,
-        sport: sportLabel(a.type),
-        name: a.name,
-        durationMs: a.movingTimeS * 1000,
-        distanceKm: a.distanceM ? a.distanceM / 1000 : undefined,
-        elevation: a.elevationM,
-        avgHr: a.avgHr,
-        avgPower: a.avgPower,
-      })),
-      ...runs.map((r) => ({
-        key: `run:${r.id}`,
-        date: r.startedAt,
-        sport: 'Checkliste',
-        name: `${r.checklistName} (${r.checkedItemIds.length}/${r.items?.length ?? '?'})`,
-        durationMs: r.endedAt! - r.startedAt,
-      })),
-    ]
-    return out.sort((a, b) => b.date - a.date)
-  }, [])
+    return toSessions(acts, runs, settings)
+  }, [settings.ftp, settings.maxHr, settings.lthr])
 
-  if (!rows) return null
+  if (!sessions) return null
+  const rows = filter === 'alle' ? sessions : sessions.filter((x) => x.category === filter)
+  const sum = rows.reduce(
+    (a, r) => ({ s: a.s + r.seconds, km: a.km + (r.distanceM ?? 0) / 1000, hm: a.hm + (r.elevationM ?? 0), tss: a.tss + r.tss }),
+    { s: 0, km: 0, hm: 0, tss: 0 },
+  )
+
   return (
     <>
-      <Card className="flex items-start gap-3 border border-dashed border-line bg-transparent">
-        <ActivityIcon className="mt-0.5 shrink-0 text-accent" size={20} />
-        <p className="text-sm text-ink2">
-          <b className="text-ink">Strava-Import folgt in Phase 3.</b> Bis dahin erscheinen hier deine abgeschlossenen Checklisten-Trainings.
-        </p>
-      </Card>
-      {rows.length === 0 ? (
-        <Empty icon={<ActivityIcon size={40} />} title="Noch keine Trainings" />
+      {strava.connected ? (
+        <Card className="flex items-center gap-3">
+          <ActivityIcon className="shrink-0 text-[#fc4c02]" size={20} />
+          <div className="min-w-0 flex-1 text-sm">
+            <div className="font-medium">Strava{strava.athlete ? ` · ${strava.athlete}` : ''}</div>
+            <div className="text-ink3">
+              {strava.busy ? 'Import läuft …' : strava.error ? strava.error : strava.lastSync ? `zuletzt ${fmtDate(Date.parse(strava.lastSync))}, ${fmtTime(Date.parse(strava.lastSync))}` : 'verbunden'}
+            </div>
+          </div>
+          <Button size="sm" variant="secondary" disabled={strava.busy} onClick={() => importStrava().catch(() => {})}>
+            <RefreshCw size={15} className={strava.busy ? 'animate-spin' : ''} /> Import
+          </Button>
+        </Card>
       ) : (
-        <div className="overflow-x-auto rounded-2xl bg-card">
-          <table className="tabular w-full min-w-[640px] text-sm">
-            <thead>
-              <tr className="border-b border-line text-left text-[12px] uppercase tracking-wide text-ink3">
-                <th className="px-4 py-2.5 font-semibold">Datum</th>
-                <th className="px-2 py-2.5 font-semibold">Sport</th>
-                <th className="px-2 py-2.5 font-semibold">Name</th>
-                <th className="px-2 py-2.5 text-right font-semibold">Dauer</th>
-                <th className="px-2 py-2.5 text-right font-semibold">km</th>
-                <th className="px-2 py-2.5 text-right font-semibold">Hm</th>
-                <th className="px-2 py-2.5 text-right font-semibold">Ø Puls</th>
-                <th className="px-4 py-2.5 text-right font-semibold">Ø Watt</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {rows.map((r) => (
-                <tr key={r.key}>
-                  <td className="whitespace-nowrap px-4 py-2.5">
-                    {fmtDate(r.date)} <span className="text-ink3">{fmtTime(r.date)}</span>
-                  </td>
-                  <td className="whitespace-nowrap px-2 py-2.5 text-ink2">{r.sport}</td>
-                  <td className="max-w-[220px] truncate px-2 py-2.5">{r.name}</td>
-                  <td className="whitespace-nowrap px-2 py-2.5 text-right">{fmtDuration(r.durationMs)}</td>
-                  <td className="px-2 py-2.5 text-right">{r.distanceKm ? fmtNum(r.distanceKm) : '–'}</td>
-                  <td className="px-2 py-2.5 text-right">{r.elevation ? Math.round(r.elevation) : '–'}</td>
-                  <td className="px-2 py-2.5 text-right">{r.avgHr ? Math.round(r.avgHr) : '–'}</td>
-                  <td className="px-4 py-2.5 text-right">{r.avgPower ? Math.round(r.avgPower) : '–'}</td>
+        <Card onClick={() => nav('/einstellungen')} className="flex items-start gap-3 border border-dashed border-line bg-transparent">
+          <ActivityIcon className="mt-0.5 shrink-0 text-accent" size={20} />
+          <p className="text-sm text-ink2">
+            <b className="text-ink">Strava noch nicht verbunden.</b> In den Einstellungen verbinden – danach werden deine Aktivitäten automatisch importiert.
+          </p>
+        </Card>
+      )}
+
+      <Segmented<CatFilter>
+        value={filter}
+        onChange={setFilter}
+        options={[{ value: 'alle', label: 'Alle' }, ...CATEGORIES.map((c) => ({ value: c.key, label: c.label }))]}
+      />
+
+      {rows.length === 0 ? (
+        <Empty icon={<ActivityIcon size={40} />} title="Keine Trainings" />
+      ) : (
+        <>
+          <div className="grid grid-cols-4 gap-2 text-center">
+            {[
+              ['Einheiten', String(rows.length)],
+              ['Zeit', fmtHours(sum.s)],
+              ['km', fmtNum(sum.km, 0)],
+              ['TSS', String(Math.round(sum.tss))],
+            ].map(([l, v]) => (
+              <Card key={l} className="px-2 py-3">
+                <div className="text-[11px] text-ink3">{l}</div>
+                <div className="tabular text-[15px] font-bold">{v}</div>
+              </Card>
+            ))}
+          </div>
+          <div className="overflow-x-auto rounded-2xl bg-card">
+            <table className="tabular w-full min-w-[720px] text-sm">
+              <thead>
+                <tr className="border-b border-line text-left text-[12px] uppercase tracking-wide text-ink3">
+                  <th className="px-4 py-2.5 font-semibold">Datum</th>
+                  <th className="px-2 py-2.5 font-semibold">Sport</th>
+                  <th className="px-2 py-2.5 font-semibold">Name</th>
+                  <th className="px-2 py-2.5 text-right font-semibold">Dauer</th>
+                  <th className="px-2 py-2.5 text-right font-semibold">km</th>
+                  <th className="px-2 py-2.5 text-right font-semibold">Hm</th>
+                  <th className="px-2 py-2.5 text-right font-semibold">Ø Puls</th>
+                  <th className="px-2 py-2.5 text-right font-semibold">Ø W</th>
+                  <th className="px-4 py-2.5 text-right font-semibold" title="Trainingsbelastung">TSS</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {rows.slice(0, limit).map((r) => (
+                  <tr key={r.key}>
+                    <td className="whitespace-nowrap px-4 py-2.5">
+                      {fmtDate(r.date)} <span className="text-ink3">{fmtTime(r.date)}</span>
+                    </td>
+                    <td className="whitespace-nowrap px-2 py-2.5 text-ink2">
+                      <span className="mr-1.5 inline-block h-2 w-2 rounded-full" style={{ background: CATEGORIES.find((c) => c.key === r.category)!.color }} />
+                      {r.source === 'checkliste' ? 'Checkliste' : sportLabel(r.type)}
+                    </td>
+                    <td className="max-w-[220px] truncate px-2 py-2.5">
+                      {r.source === 'strava' ? (
+                        <a href={`https://www.strava.com/activities/${r.key.replace('strava:', '')}`} target="_blank" rel="noreferrer" className="hover:underline">
+                          {r.name}
+                        </a>
+                      ) : (
+                        r.name
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-2 py-2.5 text-right">{fmtDuration(r.seconds * 1000)}</td>
+                    <td className="px-2 py-2.5 text-right">{r.distanceM ? fmtNum(r.distanceM / 1000) : '–'}</td>
+                    <td className="px-2 py-2.5 text-right">{r.elevationM ? Math.round(r.elevationM) : '–'}</td>
+                    <td className="px-2 py-2.5 text-right">{r.avgHr ? Math.round(r.avgHr) : '–'}</td>
+                    <td className="px-2 py-2.5 text-right">{r.normPower ?? r.avgPower ? Math.round((r.normPower ?? r.avgPower)!) : '–'}</td>
+                    <td className="px-4 py-2.5 text-right" title={`berechnet über ${r.tssMethod}`}>
+                      {r.tss}
+                      {r.tssMethod === 'Schätzung' && <span className="text-ink3">*</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {rows.length > limit && (
+            <Button variant="secondary" size="lg" onClick={() => setLimit(limit + 200)}>
+              Weitere {Math.min(200, rows.length - limit)} anzeigen
+            </Button>
+          )}
+          <p className="px-1 text-xs text-ink3">
+            TSS = Trainingsbelastung: Rad über Leistung (Normalized Power, FTP {settings.ftp ?? '–'} W), sonst über Puls; * = geschätzt über die Dauer.
+          </p>
+        </>
       )}
     </>
   )

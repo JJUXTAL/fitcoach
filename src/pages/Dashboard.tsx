@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Scale, Timer, Flag, ListChecks, ChevronRight, Zap, HeartPulse } from 'lucide-react'
+import { Scale, Timer, Flag, ListChecks, ChevronRight, Zap, HeartPulse, Activity as ActivityIcon } from 'lucide-react'
 import { db } from '../db'
 import { daysBetween, fmtDate, fmtHours, fmtNum, isoDay, startOfWeek, toDate } from '../lib/format'
 import { useSettings } from '../lib/settings'
@@ -8,6 +8,9 @@ import { bmi, bmiLabel } from '../lib/zones'
 import { Badge, Card, List, Page, Row, SectionTitle, Stat } from '../components/ui'
 import { SyncIndicator } from '../components/SyncSection'
 import { WeightChart } from '../components/WeightChart'
+import { FormChart, WeeklyVolumeChart } from '../components/LoadCharts'
+import { formLabel, loadSeries, toSessions, weeklyVolume } from '../lib/load'
+import { useStrava } from '../lib/strava'
 
 function greeting() {
   const h = new Date().getHours()
@@ -23,22 +26,28 @@ export default function Dashboard() {
   const d = useLiveQuery(async () => {
     const weights = await db.weights.orderBy('date').toArray()
     const weekStart = startOfWeek().getTime()
-    const acts = await db.activities.where('startDate').aboveOrEqual(weekStart).toArray()
+    const acts = await db.activities.toArray()
     const runs = await db.runs.filter((r) => r.endedAt !== null).toArray()
-    const weekRuns = runs.filter((r) => r.startedAt >= weekStart)
-    const weekSeconds = acts.reduce((a, x) => a + x.movingTimeS, 0) + weekRuns.reduce((a, r) => a + (r.endedAt! - r.startedAt) / 1000, 0)
+    const sessions = toSessions(acts, runs, s)
+    const week = sessions.filter((x) => x.date >= weekStart)
+    const weekSeconds = week.reduce((a, x) => a + x.seconds, 0)
     const goals = (await db.goals.toArray()).filter((g) => g.active && g.eventDate && g.eventDate >= isoDay()).sort((a, b) => a.eventDate!.localeCompare(b.eventDate!))
     const activeRun = (await db.runs.toArray()).find((r) => r.endedAt === null)
     const lists = await db.checklists.orderBy('order').limit(4).toArray()
     return {
       weights,
-      weekSessions: acts.length + weekRuns.length,
+      weekSessions: week.length,
+      weekTss: week.reduce((a, x) => a + x.tss, 0),
+      load: loadSeries(sessions, 90),
+      volume: weeklyVolume(sessions, 12),
+      hasSessions: sessions.length > 0,
       weekSeconds,
       nextGoal: goals[0],
       activeRun,
       lists,
     }
-  }, [])
+  }, [s.ftp, s.maxHr, s.lthr])
+  const strava = useStrava()
 
   if (!d) return null
   const latest = d.weights.at(-1)
@@ -107,6 +116,44 @@ export default function Dashboard() {
         />
       </div>
 
+      {d.hasSessions && d.load.length > 0 && (() => {
+        const today = d.load[d.load.length - 1]
+        const fl = formLabel(today.tsb)
+        return (
+          <>
+            <SectionTitle>Trainingsbelastung</SectionTitle>
+            <div className="grid grid-cols-3 gap-3">
+              <Card>
+                <div className="text-[13px] text-ink2">Fitness</div>
+                <div className="tabular text-2xl font-bold">{Math.round(today.ctl)}</div>
+              </Card>
+              <Card>
+                <div className="text-[13px] text-ink2">Ermüdung</div>
+                <div className="tabular text-2xl font-bold">{Math.round(today.atl)}</div>
+              </Card>
+              <Card>
+                <div className="text-[13px] text-ink2">Form</div>
+                <div className="tabular text-2xl font-bold">
+                  {today.tsb > 0 ? '+' : today.tsb < 0 ? '−' : ''}
+                  {Math.abs(Math.round(today.tsb))}
+                </div>
+              </Card>
+            </div>
+            <p className="-mt-2 px-1 text-[13px] text-ink2">
+              Form: <b className={fl.tone === 'bad' ? 'text-red-500' : 'text-ink'}>{fl.label}</b> · diese Woche {Math.round(d.weekTss)} TSS
+            </p>
+            <Card>
+              <h3 className="mb-2 font-semibold">Wochenumfang · 12 Wochen</h3>
+              <WeeklyVolumeChart data={d.volume} target={s.weeklyHours} />
+            </Card>
+            <Card>
+              <h3 className="mb-2 font-semibold">Fitness & Ermüdung · 90 Tage</h3>
+              <FormChart data={d.load} />
+            </Card>
+          </>
+        )
+      })()}
+
       {d.nextGoal && (
         <Card onClick={() => nav('/trainer')} className="flex items-center gap-3">
           <Flag className="text-accent" size={22} />
@@ -145,9 +192,15 @@ export default function Dashboard() {
         </>
       )}
 
-      <Card className="border border-dashed border-line bg-transparent text-sm text-ink2">
-        <b className="text-ink">Demnächst:</b> Strava-Trainings, Wochenumfang je Sportart, Fitness/Ermüdung/Form und der Tagesplan deines Trainers.
-      </Card>
+      {!strava.connected && (
+        <Card onClick={() => nav('/einstellungen')} className="flex items-center gap-3 border border-dashed border-line bg-transparent">
+          <ActivityIcon className="shrink-0 text-accent" size={20} />
+          <p className="flex-1 text-sm text-ink2">
+            <b className="text-ink">Strava verbinden</b> – dann erscheinen hier Wochenumfang, Fitness, Ermüdung und Form.
+          </p>
+          <ChevronRight size={18} className="text-ink3" />
+        </Card>
+      )}
     </Page>
   )
 }

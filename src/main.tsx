@@ -5,9 +5,11 @@ import './index.css'
 import App from './App.tsx'
 import { migrateLegacy } from './lib/migrate'
 import { startSync } from './lib/sync'
+import { startStravaAutoImport } from './lib/strava'
 
 migrateLegacy().finally(() => {
   startSync()
+  startStravaAutoImport()
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <HashRouter>

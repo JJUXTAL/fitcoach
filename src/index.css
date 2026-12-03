@@ -23,6 +23,11 @@
   --ink: #12141a;
   --ink2: #5b6170;
   --ink3: #8d93a1;
+  /* Diagramm-Serien (validierte kategoriale Palette, Slots 1–4) */
+  --s1: #257de0;
+  --s2: #f47230;
+  --s3: #00b894;
+  --s4: #f2a600;
   color-scheme: light;
 }
 
@@ -34,6 +39,10 @@
   --ink: #f2f4f8;
   --ink2: #a6adbb;
   --ink3: #6f7684;
+  --s1: #338ced;
+  --s2: #e76624;
+  --s3: #00a888;
+  --s4: #d28e05;
   color-scheme: dark;
 }
 

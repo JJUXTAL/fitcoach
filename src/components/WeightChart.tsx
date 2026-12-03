@@ -56,7 +56,7 @@ export function WeightChart({ entries, height = 180 }: { entries: WeightEntry[];
             strokeWidth={2}
             fill="url(#wfill)"
             dot={data.length <= 30 ? { r: 3, fill: 'var(--accent)', stroke: 'var(--card)', strokeWidth: 2 } : false}
-            animationDuration={500}
+            isAnimationActive={false}
             activeDot={{ r: 5, fill: 'var(--accent)', stroke: 'var(--card)', strokeWidth: 2 }}
           />
         </AreaChart>
