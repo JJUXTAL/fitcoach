@@ -18,13 +18,13 @@ import { GripVertical } from 'lucide-react'
  * Liste mit Drag & Drop über einen Griff rechts.
  * onReorder liefert die neue Reihenfolge der IDs.
  */
-export function SortableList<T extends { id?: number }>({
+export function SortableList<T extends { id: string }>({
   items,
   onReorder,
   render,
 }: {
   items: T[]
-  onReorder: (ids: number[]) => void
+  onReorder: (ids: string[]) => void
   render: (item: T) => ReactNode
 }) {
   const sensors = useSensors(
@@ -32,13 +32,13 @@ export function SortableList<T extends { id?: number }>({
     useSensor(TouchSensor, { activationConstraint: { delay: 120, tolerance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
-  const ids = items.map((i) => i.id!)
+  const ids = items.map((i) => i.id)
 
   const onDragEnd = (e: DragEndEvent) => {
     const { active, over } = e
     if (!over || active.id === over.id) return
-    const from = ids.indexOf(Number(active.id))
-    const to = ids.indexOf(Number(over.id))
+    const from = ids.indexOf(String(active.id))
+    const to = ids.indexOf(String(over.id))
     onReorder(arrayMove(ids, from, to))
   }
 
@@ -47,7 +47,7 @@ export function SortableList<T extends { id?: number }>({
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
         <div className="divide-y divide-line overflow-hidden rounded-2xl bg-card">
           {items.map((item) => (
-            <SortableRow key={item.id} id={item.id!}>
+            <SortableRow key={item.id} id={item.id}>
               {render(item)}
             </SortableRow>
           ))}
@@ -57,7 +57,7 @@ export function SortableList<T extends { id?: number }>({
   )
 }
 
-function SortableRow({ id, children }: { id: number; children: ReactNode }) {
+function SortableRow({ id, children }: { id: string; children: ReactNode }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id })
   return (
     <div

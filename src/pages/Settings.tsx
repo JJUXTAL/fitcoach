@@ -6,6 +6,8 @@ import { download, exportAll, importAll, wipeAll } from '../lib/backup'
 import { SPORTS } from '../lib/sports'
 import { age, isoDay } from '../lib/format'
 import { Button, Page, SectionTitle, Segmented, Toggle, cx } from '../components/ui'
+import SyncSection from '../components/SyncSection'
+import { useSyncStatus } from '../lib/sync'
 
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
 const ACCENTS = ['#f5365c', '#ff7a1a', '#34c759', '#0a84ff', '#5e5ce6', '#bf5af2']
@@ -63,6 +65,7 @@ export default function SettingsPage() {
   const fileRef = useRef<HTMLInputElement>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const wakeSupported = 'wakeLock' in navigator
+  const sync = useSyncStatus()
 
   const flash = (m: string) => {
     setMsg(m)
@@ -205,6 +208,8 @@ export default function SettingsPage() {
         </Line>
       </Group>
 
+      <SyncSection />
+
       <SectionTitle>Verbindungen</SectionTitle>
       <Group footer="Die Strava-Anbindung wird in Phase 3 eingerichtet.">
         <Line label="Strava" sub="nicht verbunden">
@@ -263,7 +268,13 @@ export default function SettingsPage() {
       </Group>
 
       <SectionTitle>Daten</SectionTitle>
-      <Group footer="Deine Daten liegen aktuell nur auf diesem Gerät. Synchronisation iPhone ↔ iPad folgt in Phase 2 – bis dahin regelmäßig sichern.">
+      <Group
+        footer={
+          sync.session
+            ? 'Löschen wirkt auf allen verbundenen Geräten. Eine Sicherung als Datei ist trotzdem sinnvoll.'
+            : 'Ohne Anmeldung liegen die Daten nur auf diesem Gerät – regelmäßig sichern.'
+        }
+      >
         <button type="button"
           className="flex min-h-[52px] w-full items-center gap-3 px-4 text-left text-accent active:bg-card2"
           onClick={async () => download(await exportAll(), `fitcoach-sicherung-${isoDay()}.json`)}
@@ -276,7 +287,7 @@ export default function SettingsPage() {
         <button type="button"
           className="flex min-h-[52px] w-full items-center gap-3 px-4 text-left text-red-500 active:bg-card2"
           onClick={async () => {
-            if (confirm('Wirklich ALLE Daten auf diesem Gerät löschen?')) {
+            if (confirm(sync.session ? 'Wirklich ALLE Daten löschen – auf allen verbundenen Geräten?' : 'Wirklich ALLE Daten auf diesem Gerät löschen?')) {
               await wipeAll()
               flash('Alle Daten gelöscht')
             }
@@ -304,7 +315,7 @@ export default function SettingsPage() {
         }}
       />
 
-      <p className="pt-2 text-center text-xs text-ink3">FitCoach · Version 0.1 (Phase 1)</p>
+      <p className="pt-2 text-center text-xs text-ink3">FitCoach · Version 0.2 (Phase 2)</p>
 
       {msg && (
         <div className="animate-pop fixed inset-x-0 bottom-24 z-50 mx-auto w-fit rounded-full bg-ink px-4 py-2 text-sm font-medium text-bg shadow-lg">{msg}</div>

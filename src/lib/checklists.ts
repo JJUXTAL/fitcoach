@@ -1,11 +1,13 @@
-import { db, type ChecklistRun } from '../db'
+import { db, newId, type ChecklistRun } from '../db'
 
-export async function createChecklist(name: string): Promise<number> {
+export async function createChecklist(name: string): Promise<string> {
   const count = await db.checklists.count()
-  return db.checklists.add({ name, order: count, createdAt: Date.now() }) as Promise<number>
+  const id = newId()
+  await db.checklists.add({ id, name, order: count, createdAt: Date.now() })
+  return id
 }
 
-export async function deleteChecklist(id: number) {
+export async function deleteChecklist(id: string) {
   await db.transaction('rw', db.checklists, db.checklistItems, db.runs, async () => {
     await db.checklistItems.where('checklistId').equals(id).delete()
     await db.runs.where('checklistId').equals(id).delete()
@@ -13,30 +15,33 @@ export async function deleteChecklist(id: number) {
   })
 }
 
-export async function reorder(table: 'checklists' | 'checklistItems', ids: number[]) {
+export async function reorder(table: 'checklists' | 'checklistItems', ids: string[]) {
   await db.transaction('rw', db.table(table), async () => {
     await Promise.all(ids.map((id, i) => db.table(table).update(id, { order: i })))
   })
 }
 
-export async function getActiveRun(checklistId: number): Promise<ChecklistRun | undefined> {
+export async function getActiveRun(checklistId: string): Promise<ChecklistRun | undefined> {
   return db.runs.where('checklistId').equals(checklistId).filter((r) => r.endedAt === null).first()
 }
 
-export async function startRun(checklistId: number): Promise<number> {
+export async function startRun(checklistId: string): Promise<string> {
   const existing = await getActiveRun(checklistId)
   if (existing) return existing.id!
   const cl = await db.checklists.get(checklistId)
-  return db.runs.add({
+  const id = newId()
+  await db.runs.add({
+    id,
     checklistId,
     checklistName: cl?.name ?? '',
     startedAt: Date.now(),
     endedAt: null,
     checkedItemIds: [],
-  }) as Promise<number>
+  })
+  return id
 }
 
-export async function toggleItem(checklistId: number, itemId: number) {
+export async function toggleItem(checklistId: string, itemId: string) {
   const runId = await startRun(checklistId)
   await db.transaction('rw', db.runs, async () => {
     const run = await db.runs.get(runId)
@@ -48,7 +53,7 @@ export async function toggleItem(checklistId: number, itemId: number) {
   })
 }
 
-export async function finishRun(runId: number): Promise<ChecklistRun | undefined> {
+export async function finishRun(runId: string): Promise<ChecklistRun | undefined> {
   const run = await db.runs.get(runId)
   if (!run) return
   const items = await db.checklistItems.where('checklistId').equals(run.checklistId).sortBy('order')
@@ -64,6 +69,6 @@ export async function finishRun(runId: number): Promise<ChecklistRun | undefined
   return { ...run, ...patch }
 }
 
-export async function discardRun(runId: number) {
+export async function discardRun(runId: string) {
   await db.runs.delete(runId)
 }

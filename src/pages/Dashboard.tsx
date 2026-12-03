@@ -6,6 +6,7 @@ import { daysBetween, fmtDate, fmtHours, fmtNum, isoDay, startOfWeek, toDate } f
 import { useSettings } from '../lib/settings'
 import { bmi, bmiLabel } from '../lib/zones'
 import { Badge, Card, List, Page, Row, SectionTitle, Stat } from '../components/ui'
+import { SyncIndicator } from '../components/SyncSection'
 import { WeightChart } from '../components/WeightChart'
 
 function greeting() {
@@ -49,7 +50,7 @@ export default function Dashboard() {
   const weekTarget = s.weeklyHours * 3600
 
   return (
-    <Page title={`${greeting()}${s.name ? `, ${s.name}` : ''}`}>
+    <Page title={`${greeting()}${s.name ? `, ${s.name}` : ''}`} action={<SyncIndicator onClick={() => nav('/einstellungen')} />}>
       <p className="-mt-3 px-1 text-ink2">{new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())}</p>
 
       {d.activeRun && (

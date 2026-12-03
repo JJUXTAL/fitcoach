@@ -58,7 +58,7 @@ export const defaultSettings: Settings = {
 }
 
 export interface WeightEntry {
-  id?: number
+  id: string
   date: string // yyyy-mm-dd
   weightKg: number
   bodyFatPct?: number | null
@@ -66,7 +66,7 @@ export interface WeightEntry {
 }
 
 export interface Checklist {
-  id?: number
+  id: string
   name: string
   description?: string
   order: number
@@ -74,26 +74,26 @@ export interface Checklist {
 }
 
 export interface ChecklistItem {
-  id?: number
-  checklistId: number
+  id: string
+  checklistId: string
   order: number
   title: string
   info?: string // z. B. "3 × 12, 40 kg"
 }
 
 export interface ChecklistRun {
-  id?: number
-  checklistId: number
+  id: string
+  checklistId: string
   checklistName: string
   startedAt: number
   endedAt: number | null // null = läuft gerade
-  checkedItemIds: number[]
+  checkedItemIds: string[]
   // Momentaufnahme beim Abschluss, damit die Historie stimmt, auch wenn die Liste später geändert wird
   items?: { title: string; info?: string; checked: boolean }[]
 }
 
 export interface Goal {
-  id?: number
+  id: string
   title: string
   focus: 'rad' | 'laufen' | 'fitness' | 'allgemein'
   eventDate?: string // optional: Wettkampf/Termin
@@ -130,7 +130,7 @@ export interface KV {
 
 /* ---------- Datenbank ---------- */
 
-export const db = new Dexie('fitcoach') as Dexie & {
+export const db = new Dexie('fitcoach-v2') as Dexie & {
   kv: EntityTable<KV, 'key'>
   weights: EntityTable<WeightEntry, 'id'>
   checklists: EntityTable<Checklist, 'id'>
@@ -142,12 +142,17 @@ export const db = new Dexie('fitcoach') as Dexie & {
 
 db.version(1).stores({
   kv: 'key',
-  weights: '++id, date',
-  checklists: '++id, order',
-  checklistItems: '++id, checklistId, order',
-  runs: '++id, checklistId, startedAt, endedAt',
-  goals: '++id, active, eventDate',
+  weights: 'id, date',
+  checklists: 'id, order',
+  checklistItems: 'id, checklistId, order',
+  runs: 'id, checklistId, startedAt',
+  goals: 'id, eventDate',
   activities: 'id, startDate, type',
 })
 
+/** Synchronisierte Tabellen und ihr Primärschlüssel */
 export const TABLES = ['kv', 'weights', 'checklists', 'checklistItems', 'runs', 'goals', 'activities'] as const
+export type TableName = (typeof TABLES)[number]
+export const primaryKey = (t: TableName) => (t === 'kv' ? 'key' : 'id')
+
+export const newId = () => crypto.randomUUID()

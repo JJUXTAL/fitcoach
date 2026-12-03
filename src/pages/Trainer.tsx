@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Flag, Plus, CalendarDays, Sparkles } from 'lucide-react'
-import { db, type Goal } from '../db'
+import { db, newId, type Goal } from '../db'
 import { daysBetween, fmtDate, isoDay, toDate } from '../lib/format'
 import { useSettings } from '../lib/settings'
 import { hrZones, powerZones, type Zone } from '../lib/zones'
@@ -135,7 +135,7 @@ function GoalForm({ goal, onDone }: { goal?: Goal; onDone: () => void }) {
   const save = async () => {
     const data = { title: title.trim(), focus, eventDate: hasDate ? eventDate : undefined, priority, notes: notes.trim() || undefined, active }
     if (goal?.id) await db.goals.update(goal.id, data)
-    else await db.goals.add({ ...data, createdAt: Date.now() })
+    else await db.goals.add({ id: newId(), ...data, createdAt: Date.now() })
     onDone()
   }
 

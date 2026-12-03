@@ -2,13 +2,13 @@ import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Plus, Trash2, Pencil } from 'lucide-react'
-import { db, type ChecklistItem } from '../db'
+import { db, newId, type ChecklistItem } from '../db'
 import { deleteChecklist, reorder } from '../lib/checklists'
 import { Button, Field, Input, Page, SectionTitle, Sheet, TextArea, Card } from '../components/ui'
 import { SortableList } from '../components/SortableList'
 
 export default function ChecklistEdit() {
-  const id = Number(useParams().id)
+  const id = useParams().id ?? ''
   const nav = useNavigate()
   const checklist = useLiveQuery(() => db.checklists.get(id), [id])
   const items = useLiveQuery(() => db.checklistItems.where('checklistId').equals(id).sortBy('order'), [id])
@@ -20,7 +20,7 @@ export default function ChecklistEdit() {
 
   const addItem = async () => {
     if (!title.trim()) return
-    await db.checklistItems.add({ checklistId: id, order: items?.length ?? 0, title: title.trim(), info: info.trim() || undefined })
+    await db.checklistItems.add({ id: newId(), checklistId: id, order: items?.length ?? 0, title: title.trim(), info: info.trim() || undefined })
     setTitle('')
     setInfo('')
     document.getElementById('new-item-title')?.focus()

@@ -1,10 +1,19 @@
 import { db, TABLES } from '../db'
+import { convertLegacy } from './migrate'
 
 export async function exportAll(): Promise<Blob> {
   const data: Record<string, unknown[]> = {}
   for (const t of TABLES) data[t] = await db.table(t).toArray()
-  const payload = { app: 'fitcoach', version: 1, exportedAt: new Date().toISOString(), data }
+  const payload = { app: 'fitcoach', version: 2, exportedAt: new Date().toISOString(), data }
   return new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+}
+
+/** Löscht über Schlüssel (nicht clear()), damit die Synchronisation die Löschungen mitbekommt. */
+async function deleteEverything() {
+  for (const t of TABLES) {
+    const keys = await db.table(t).toCollection().primaryKeys()
+    await db.table(t).bulkDelete(keys)
+  }
 }
 
 export async function importAll(file: File): Promise<void> {
@@ -12,19 +21,18 @@ export async function importAll(file: File): Promise<void> {
   if (payload?.app !== 'fitcoach' || typeof payload.data !== 'object') {
     throw new Error('Keine gültige FitCoach-Sicherung')
   }
-  await db.transaction('rw', TABLES.map((t) => db.table(t)), async () => {
+  const data = payload.version === 1 ? convertLegacy(payload.data) : payload.data
+  await db.transaction('rw', db.tables, async () => {
+    await deleteEverything()
     for (const t of TABLES) {
-      await db.table(t).clear()
-      const rows = payload.data[t]
-      if (Array.isArray(rows)) await db.table(t).bulkAdd(rows)
+      const rows = data[t]
+      if (Array.isArray(rows)) await db.table(t).bulkPut(rows)
     }
   })
 }
 
 export async function wipeAll(): Promise<void> {
-  await db.transaction('rw', TABLES.map((t) => db.table(t)), async () => {
-    for (const t of TABLES) await db.table(t).clear()
-  })
+  await db.transaction('rw', db.tables, deleteEverything)
 }
 
 export function download(blob: Blob, filename: string) {

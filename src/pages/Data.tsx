@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Plus, Scale, Activity as ActivityIcon, Trash2 } from 'lucide-react'
-import { db, type WeightEntry } from '../db'
+import { db, newId, type WeightEntry } from '../db'
 import { fmtDate, fmtDuration, fmtNum, isoDay, fmtTime } from '../lib/format'
 import { useSettings } from '../lib/settings'
 import { bmi } from '../lib/zones'
@@ -264,7 +264,7 @@ function WeightForm({ entry, defaults, onDone }: { entry?: WeightEntry; defaults
       // pro Tag nur ein Eintrag: vorhandenen überschreiben
       const existing = await db.weights.where('date').equals(date).first()
       if (existing) await db.weights.update(existing.id!, data)
-      else await db.weights.add(data)
+      else await db.weights.add({ id: newId(), ...data })
     }
     onDone()
   }

@@ -119,12 +119,16 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
       aria-checked={checked}
       aria-label={label}
       onClick={() => onChange(!checked)}
-      className={cx('relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors', checked ? 'bg-[#34c759]' : 'bg-ink3/30')}
+      className={cx(
+        'relative inline-flex h-[31px] w-[51px] shrink-0 cursor-pointer appearance-none items-center rounded-full border-0 p-[2px] transition-colors duration-200 ease-out',
+        checked ? 'bg-[#34c759]' : 'bg-[#e3e3e8] dark:bg-[#39393d]',
+      )}
     >
       <span
+        aria-hidden
         className={cx(
-          'absolute top-[2px] h-[27px] w-[27px] rounded-full bg-white shadow transition-transform',
-          checked ? 'translate-x-[22px]' : 'translate-x-[2px]',
+          'block h-[27px] w-[27px] rounded-full bg-white shadow-[0_3px_8px_rgba(0,0,0,0.15),0_1px_1px_rgba(0,0,0,0.16)] transition-transform duration-200 ease-out',
+          checked ? 'translate-x-[20px]' : 'translate-x-0',
         )}
       />
     </button>

@@ -19,7 +19,7 @@ function useNow(active: boolean) {
 }
 
 export default function ChecklistRunPage() {
-  const id = Number(useParams().id)
+  const id = useParams().id ?? ''
   const nav = useNavigate()
   const settings = useSettings()
   const checklist = useLiveQuery(() => db.checklists.get(id), [id])
