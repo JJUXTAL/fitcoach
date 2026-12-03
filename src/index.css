@@ -77,6 +77,10 @@ textarea {
 .pt-safe {
   padding-top: max(env(safe-area-inset-top), 12px);
 }
+.pb-safe-tab {
+  /* Home-Indikator-Bereich nur teilweise freihalten – Leiste bleibt flach */
+  padding-bottom: max(calc(env(safe-area-inset-bottom) - 20px), 2px);
+}
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom);
 }
