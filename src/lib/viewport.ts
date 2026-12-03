@@ -13,7 +13,7 @@ export function viewportInfo() {
     screen: `${screen.width}×${screen.height}`,
     window: `${window.innerWidth}×${window.innerHeight}`,
     dvh: Math.round(probe.getBoundingClientRect().height - parseFloat(cs.paddingBottom) - parseFloat(cs.paddingTop)),
-    app: getComputedStyle(document.documentElement).getPropertyValue('--app-h').trim() || '–',
+    short: document.documentElement.classList.contains('ios-short'),
     safeTop: cs.paddingTop,
     safeBottom: cs.paddingBottom,
     standalone: isStandalone(),
@@ -23,32 +23,30 @@ export function viewportInfo() {
 }
 
 /**
- * Höhe des App-Rahmens. In der iOS-Home-Bildschirm-App ist das gemeldete Fenster
- * teils um die Statusleiste kürzer als der Bildschirm – dann gilt die Bildschirmhöhe.
+ * iOS-Fehler in der Home-Bildschirm-App (durchscheinende Statusleiste): Das Fenster ist um die
+ * Statusleiste zu kurz und der Bereich darunter wird nicht gezeichnet. Dann liegt der
+ * Home-Strich ohnehin außerhalb der App – der untere Sicherheitsabstand entfällt.
  */
-export function useAppHeight() {
+export function useViewportFix() {
   useEffect(() => {
     const set = () => {
-      let h = window.innerHeight
-      if (isStandalone()) {
-        const portrait = window.matchMedia('(orientation: portrait)').matches
-        const long = Math.max(screen.width, screen.height)
-        const short = Math.min(screen.width, screen.height)
-        const [sw, sh] = portrait ? [short, long] : [long, short]
-        // nur bei Vollbild (nicht in iPad-Split-View)
-        if (Math.abs(window.innerWidth - sw) <= 2 && sh > h) h = sh
-      }
-      document.documentElement.style.setProperty('--app-h', `${h}px`)
+      const probe = document.createElement('div')
+      probe.style.cssText = 'position:fixed;top:0;padding-top:env(safe-area-inset-top);visibility:hidden'
+      document.body.appendChild(probe)
+      const safeTop = parseFloat(getComputedStyle(probe).paddingTop) || 0
+      probe.remove()
+      const portrait = window.matchMedia('(orientation: portrait)').matches
+      const long = Math.max(screen.width, screen.height)
+      const short = portrait && isStandalone() && safeTop > 20 && long - window.innerHeight >= safeTop - 4
+      document.documentElement.classList.toggle('ios-short', short)
     }
     set()
-    const later = () => setTimeout(set, 300) // iOS meldet nach dem Drehen verzögert
+    const later = () => setTimeout(set, 300)
     window.addEventListener('resize', set)
     window.addEventListener('orientationchange', later)
-    document.addEventListener('visibilitychange', set)
     return () => {
       window.removeEventListener('resize', set)
       window.removeEventListener('orientationchange', later)
-      document.removeEventListener('visibilitychange', set)
     }
   }, [])
 }

@@ -56,14 +56,13 @@ body {
   overflow: hidden;
 }
 
-/* App-Rahmen: füllt den Bildschirm, gescrollt wird nur <main>.
-   Bewusst ohne 100dvh – das ist in der iOS-Home-Bildschirm-App um die Statusleiste zu kurz. */
+/* App-Rahmen: füllt das Fenster, gescrollt wird nur <main> */
 .app-shell {
   position: fixed;
   top: 0;
   right: 0;
+  bottom: 0;
   left: 0;
-  height: var(--app-h, 100%);
 }
 
 body {
@@ -79,6 +78,12 @@ textarea {
 
 .pt-safe {
   padding-top: max(env(safe-area-inset-top), 12px);
+}
+.pb-safe-nav {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.ios-short .pb-safe-nav {
+  padding-bottom: 2px;
 }
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom);

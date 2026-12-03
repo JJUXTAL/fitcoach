@@ -315,7 +315,7 @@ export default function SettingsPage() {
         }}
       />
 
-      <p className="pt-2 text-center text-xs text-ink3">FitCoach · Version 0.7.6</p>
+      <p className="pt-2 text-center text-xs text-ink3">FitCoach · Version 0.7.7</p>
       <ViewportLine />
 
       {msg && (
@@ -334,7 +334,7 @@ function ViewportLine() {
   if (!v) return null
   return (
     <p className="text-center text-[11px] text-ink3">
-      Anzeige: Bildschirm {v.screen} · Fenster {v.window} · dvh {v.dvh} · App {v.app} · Rand {v.safeTop}/{v.safeBottom} · {v.standalone ? 'Home-App' : 'Browser'}
+      Anzeige: Bildschirm {v.screen} · Fenster {v.window} · dvh {v.dvh} · Rand {v.safeTop}/{v.safeBottom} · {v.standalone ? 'Home-App' : 'Browser'}{v.short ? ' · iOS-Korrektur aktiv' : ''}
     </p>
   )
 }
