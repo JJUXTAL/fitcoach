@@ -630,6 +630,15 @@ function WellnessView() {
           <WellnessChart data={data.slice(-60)} field="sleepH" unit="h" color="var(--s3)" bars />
         </Card>
       )}
+      {has('steps') && (
+        <Card>
+          <h3 className="font-semibold">Schritte</h3>
+          <p className="mb-2 text-xs text-ink3">
+            Ø {Math.round(data.filter((w) => w.steps).reduce((s, w) => s + (w.steps ?? 0), 0) / Math.max(1, data.filter((w) => w.steps).length)).toLocaleString('de-DE')} pro Tag im gewählten Zeitraum
+          </p>
+          <WellnessChart data={data} field="steps" unit="Schritte" color="var(--s4)" bars />
+        </Card>
+      )}
       <SectionTitle>Tageswerte</SectionTitle>
       <div className="overflow-x-auto rounded-2xl bg-card">
         <table className="tabular w-full min-w-[560px] text-sm">

@@ -5,7 +5,7 @@ import { fmtDate, fmtNum, fmtShortDate, toDate } from '../lib/format'
 const axis = { fill: 'var(--ink3)', fontSize: 11 }
 const tooltipStyle = { background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 12, color: 'var(--ink)', fontSize: 13 }
 
-type Key = 'hrv' | 'restingHR' | 'sleepH'
+type Key = 'hrv' | 'restingHR' | 'sleepH' | 'steps'
 
 /** Eine Kennzahl über die Zeit; optional mit Normalbereich als Band */
 export function WellnessChart({
@@ -31,13 +31,17 @@ export function WellnessChart({
   if (rows.length < 2) return <div className="flex h-20 items-center justify-center text-sm text-ink3">Noch zu wenige Werte</div>
   const vals = rows.map((r) => r.v as number)
   const lo = Math.floor(Math.min(...vals, band?.[0] ?? Infinity) * 0.95)
-  const hi = Math.ceil(Math.max(...vals, band?.[1] ?? -Infinity) * 1.05)
-  const fmt = (v: number) => (field === 'sleepH' ? `${Math.floor(v)}:${String(Math.round((v % 1) * 60)).padStart(2, '0')} h` : `${fmtNum(v, 0)} ${unit}`)
+  const top = Math.max(...vals, band?.[1] ?? -Infinity)
+  const hi = field === 'steps' ? Math.ceil(top / 4000) * 4000 : Math.ceil(top * 1.05)
+  const ticks = field === 'steps' ? [0, hi / 4, hi / 2, (hi * 3) / 4, hi] : undefined
+  const fmt = (v: number) =>
+    field === 'sleepH' ? `${Math.floor(v)}:${String(Math.round((v % 1) * 60)).padStart(2, '0')} h` : field === 'steps' ? `${Math.round(v).toLocaleString('de-DE')} ${unit}` : `${fmtNum(v, 0)} ${unit}`
+  const tickFmt = (v: number) => (field === 'steps' && v >= 1000 ? `${fmtNum(v / 1000, v % 1000 ? 1 : 0)}k` : String(v))
   const common = (
     <>
       <CartesianGrid vertical={false} stroke="var(--line)" />
       <XAxis dataKey="t" type="number" scale="time" domain={['dataMin', 'dataMax']} tickFormatter={(t) => fmtShortDate(t)} tick={axis} axisLine={false} tickLine={false} minTickGap={24} />
-      <YAxis domain={bars ? [0, hi] : [lo, hi]} tick={axis} axisLine={false} tickLine={false} width={30} allowDecimals={false} />
+      <YAxis domain={bars ? [0, hi] : [lo, hi]} ticks={ticks} tickFormatter={tickFmt} tick={axis} axisLine={false} tickLine={false} width={field === 'steps' ? 36 : 30} allowDecimals={false} />
       <Tooltip cursor={bars ? { fill: 'var(--card2)' } : { stroke: 'var(--ink3)', strokeDasharray: '3 3' }} contentStyle={tooltipStyle} labelFormatter={(t) => fmtDate(Number(t))} formatter={(v) => [fmt(Number(v)), '']} separator="" />
     </>
   )
