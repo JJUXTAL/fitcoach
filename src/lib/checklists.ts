@@ -57,6 +57,20 @@ export async function toggleItem(checklistId: string, itemId: string) {
   })
 }
 
+/** Zähler (erledigte Zyklen) einer Übung um `delta` ändern, nie unter 0 */
+export async function countItem(checklistId: string, itemId: string, delta: number) {
+  const runId = await startRun(checklistId)
+  await db.transaction('rw', db.runs, async () => {
+    const run = await db.runs.get(runId)
+    if (!run) return
+    const counts = { ...(run.counts ?? {}) }
+    const next = Math.max(0, (counts[itemId] ?? 0) + delta)
+    if (next) counts[itemId] = next
+    else delete counts[itemId]
+    await db.runs.update(runId, { counts })
+  })
+}
+
 export async function finishRun(runId: string): Promise<ChecklistRun | undefined> {
   const run = await db.runs.get(runId)
   if (!run) return
@@ -67,7 +81,7 @@ export async function finishRun(runId: string): Promise<ChecklistRun | undefined
     endedAt: Date.now(),
     checklistName: cl?.name ?? run.checklistName,
     checkedItemIds: run.checkedItemIds.filter((id) => items.some((i) => i.id === id)),
-    items: items.map((i) => ({ title: i.title, info: i.info, checked: checked.has(i.id!) })),
+    items: items.map((i) => ({ title: i.title, info: i.info, checked: checked.has(i.id!), count: run.counts?.[i.id!] || undefined })),
   }
   await db.runs.update(runId, patch)
   // Aus dem Plan übernommene Liste abgeschlossen → Einheit als erledigt markieren

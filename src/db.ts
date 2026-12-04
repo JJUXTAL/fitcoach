@@ -93,8 +93,9 @@ export interface ChecklistRun {
   startedAt: number
   endedAt: number | null // null = läuft gerade
   checkedItemIds: string[]
+  counts?: Record<string, number> // erledigte Zyklen je Übung
   // Momentaufnahme beim Abschluss, damit die Historie stimmt, auch wenn die Liste später geändert wird
-  items?: { title: string; info?: string; checked: boolean }[]
+  items?: { title: string; info?: string; checked: boolean; count?: number }[]
 }
 
 export interface Goal {

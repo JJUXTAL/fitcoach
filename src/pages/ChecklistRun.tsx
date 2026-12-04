@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Check, Info, Pencil, Play, Timer, Trophy, X, Sun } from 'lucide-react'
 import { exerciseFor } from '../lib/exercises'
 import { ExerciseInfo } from '../components/ExerciseInfo'
 import { db, type ChecklistRun } from '../db'
-import { discardRun, finishRun, startRun, toggleItem } from '../lib/checklists'
+import { countItem, discardRun, finishRun, startRun, toggleItem } from '../lib/checklists'
 import { fmtDate, fmtDuration, fmtTime } from '../lib/format'
 import { useSettings } from '../lib/settings'
 import { Badge, Button, Card, Empty, IconButton, Page, SectionTitle, Sheet, cx, List, Row } from '../components/ui'
@@ -19,6 +19,48 @@ function useNow(active: boolean) {
     return () => clearInterval(t)
   }, [active])
   return now
+}
+
+/** Zähler für erledigte Zyklen: Tippen +1, lange drücken −1 */
+function CycleCounter({ value, label, onChange }: { value: number; label: string; onChange: (delta: number) => void }) {
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const longPressed = useRef(false)
+  const clear = () => {
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = null
+  }
+  return (
+    <button
+      type="button"
+      aria-label={`Zyklen ${label}: ${value} – tippen für +1, lange drücken für −1`}
+      title="Tippen: +1 · lange drücken: −1"
+      onPointerDown={() => {
+        longPressed.current = false
+        clear()
+        timer.current = setTimeout(() => {
+          longPressed.current = true
+          if (value > 0) {
+            onChange(-1)
+            navigator.vibrate?.(30)
+          }
+        }, 550)
+      }}
+      onPointerUp={clear}
+      onPointerLeave={clear}
+      onPointerCancel={clear}
+      onContextMenu={(e) => e.preventDefault()}
+      onClick={() => {
+        if (longPressed.current) return
+        onChange(1)
+      }}
+      className={cx(
+        'tabular ml-2 flex h-9 min-w-9 shrink-0 select-none items-center justify-center rounded-full px-2 text-[15px] font-semibold transition active:scale-90 [-webkit-touch-callout:none]',
+        value > 0 ? 'bg-accent text-white' : 'bg-card2 text-ink3',
+      )}
+    >
+      {value}
+    </button>
+  )
 }
 
 export default function ChecklistRunPage() {
@@ -120,6 +162,7 @@ export default function ChecklistRunPage() {
                       {it.info && <span className="block text-[13px] text-ink3">{it.info}</span>}
                     </span>
                   </button>
+                  <CycleCounter value={active?.counts?.[it.id!] ?? 0} label={it.title} onChange={(d) => countItem(id, it.id!, d)} />
                   {ex ? (
                     <button
                       type="button"
