@@ -64,7 +64,7 @@ export function AnalyticsChat() {
           <Empty
             icon={<Sparkles size={28} />}
             title="Chat in der App"
-            text="Der eingebaute Chat läuft über deine Supabase-Funktion. Melde dich dafür unter Einstellungen → Synchronisation an."
+            text="Der eingebaute Chat läuft über deinen FitCoach-Server. Melde dich dafür unter Einstellungen → Synchronisation an."
           />
         ) : (
           <Empty
@@ -127,7 +127,7 @@ export function AnalyticsChat() {
           <Card className="text-sm text-ink2">
             <p className="font-semibold text-ink">Noch nicht eingerichtet</p>
             <p className="mt-1">
-              In Supabase fehlt das Secret <code>ANTHROPIC_API_KEY</code>. Den
+              Auf dem Server fehlt <code>ANTHROPIC_API_KEY</code> (Coolify → Umgebungsvariablen). Den
               Schlüssel erzeugst du in der Claude Console (console.anthropic.com
               → API Keys). Er wird nach Nutzung abgerechnet und ist nicht Teil
               des Claude-Pro-Abos.

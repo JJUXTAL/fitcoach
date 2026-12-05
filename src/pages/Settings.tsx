@@ -203,7 +203,7 @@ export default function SettingsPage() {
             ]}
           />
         </div>
-        <Line label="KI-Chat" sub="Analyse-Chat unter Analytics – benötigt ANTHROPIC_API_KEY in Supabase">
+        <Line label="KI-Chat" sub="Analyse-Chat unter Analytics – benötigt ANTHROPIC_API_KEY auf dem Server">
           <Toggle checked={s.aiEnabled} onChange={(v) => set({ aiEnabled: v })} label="KI-Chat" />
         </Line>
         <Line label="Trainings in Kalender exportieren" sub="Kalender-Abo für Outlook, iPhone & Co.">

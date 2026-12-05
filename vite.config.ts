@@ -5,13 +5,16 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
   base: './',
+  // Entwicklung: Schnittstelle vom lokal laufenden Server (cd server && npm start)
+  server: { proxy: { '/api': 'http://localhost:3000' } },
   plugins: [
     react(),
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: false,
-      workbox: { clientsClaim: true, skipWaiting: true },
+      // /api (Strava-Rückleitung, Kalender-Abo) muss immer zum Server – nicht durch den Service Worker ersetzen
+      workbox: { clientsClaim: true, skipWaiting: true, navigateFallbackDenylist: [/\/api\//] },
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
         name: 'FitCoach',

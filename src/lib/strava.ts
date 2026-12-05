@@ -1,7 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db'
-import { STRAVA_CLIENT_ID, STRAVA_FUNCTION, SUPABASE_URL } from '../config'
-import { supabase, syncNow } from './sync'
+import { api, onSession, syncNow } from './sync'
 
 export interface StravaState {
   connected: boolean
@@ -12,11 +11,13 @@ export interface StravaState {
   busy?: boolean
 }
 
+/** Strava läuft über den eigenen Server; ob die Zugangsdaten dort gesetzt sind, meldet der Status-Aufruf. */
+export const stravaConfigured = () => true
+
 const KV_KEY = 'strava'
 const AUTO_INTERVAL = 15 * 60_000 // automatischer Import höchstens alle 15 Minuten
 const LAST_AUTO = 'fitcoach-strava-last-auto'
 
-export const stravaConfigured = () => !!STRAVA_CLIENT_ID && !!supabase
 
 export function useStrava(): StravaState {
   const v = useLiveQuery(() => db.kv.get(KV_KEY), [])
@@ -30,39 +31,12 @@ async function setState(patch: Partial<StravaState>) {
 }
 
 export async function call<T>(action: string, extra: Record<string, unknown> = {}): Promise<T> {
-  if (!supabase) throw new Error('Synchronisation ist nicht eingerichtet')
-  const { data, error } = await supabase.functions.invoke(STRAVA_FUNCTION, { body: { action, ...extra } })
-  if (error) {
-    // Fehlermeldung der Funktion auslesen, falls vorhanden
-    let msg = error.message
-    try {
-      const body = await (error as { context?: Response }).context?.json()
-      if (body?.error) msg = body.error
-    } catch {
-      /* ignorieren */
-    }
-    throw new Error(msg)
-  }
-  return data as T
+  return api<T>('/api/fn', { action, ...extra })
 }
 
-/** Startet die Anmeldung bei Strava. Die Rückleitung landet bei der Supabase-Funktion. */
+/** Startet die Anmeldung bei Strava. Die Rückleitung landet beim eigenen Server (/api/strava/callback). */
 export async function connectStrava() {
-  if (!supabase) throw new Error('Bitte zuerst unter „Synchronisation“ anmelden')
-  const state = crypto.randomUUID()
-  const { error } = await supabase.from('strava_oauth_states').insert({ state })
-  if (error) throw new Error(error.message)
-  const redirect = `${SUPABASE_URL}/functions/v1/${STRAVA_FUNCTION}/callback`
-  const url =
-    'https://www.strava.com/oauth/authorize?' +
-    new URLSearchParams({
-      client_id: STRAVA_CLIENT_ID,
-      response_type: 'code',
-      redirect_uri: redirect,
-      approval_prompt: 'auto',
-      scope: 'read,activity:read_all',
-      state,
-    })
+  const { url } = await call<{ url: string }>('strava-start')
   window.location.href = url
 }
 
@@ -100,9 +74,7 @@ export async function disconnectStrava() {
 
 /** Automatischer Import beim Öffnen der App (gedrosselt). */
 export async function autoImportStrava() {
-  if (!stravaConfigured()) return
-  const { data } = await supabase!.auth.getSession()
-  if (!data.session) return
+  if (!signedIn) return
   const last = Number(localStorage.getItem(LAST_AUTO)) || 0
   if (Date.now() - last < AUTO_INTERVAL) return
   localStorage.setItem(LAST_AUTO, String(Date.now()))
@@ -115,10 +87,12 @@ export async function autoImportStrava() {
 }
 
 let started = false
+let signedIn = false
 export function startStravaAutoImport() {
-  if (started || !stravaConfigured()) return
+  if (started) return
   started = true
-  supabase!.auth.onAuthStateChange((_e, session) => {
+  onSession((session) => {
+    signedIn = !!session
     if (session) setTimeout(autoImportStrava, 1500)
   })
   document.addEventListener('visibilitychange', () => {

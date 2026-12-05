@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db'
 import { call } from './strava'
-import { supabase, syncNow } from './sync'
+import { onSession, syncNow } from './sync'
 
 export interface IntervalsState {
   configured?: boolean
@@ -49,9 +49,7 @@ export async function importWellness(days = 14) {
 }
 
 async function autoImport() {
-  if (!supabase) return
-  const { data } = await supabase.auth.getSession()
-  if (!data.session) return
+  if (!signedIn) return
   const st = ((await db.kv.get(KV_KEY))?.value as IntervalsState) ?? {}
   if (st.configured === false) return
   const last = Number(localStorage.getItem(LAST_AUTO)) || 0
@@ -66,10 +64,12 @@ async function autoImport() {
 }
 
 let started = false
+let signedIn = false
 export function startIntervalsAutoImport() {
-  if (started || !supabase) return
+  if (started) return
   started = true
-  supabase.auth.onAuthStateChange((_e, session) => {
+  onSession((session) => {
+    signedIn = !!session
     if (session) setTimeout(autoImport, 2500)
   })
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && autoImport())
@@ -87,7 +87,7 @@ export async function syncIntervalsNow(days = 14) {
     throw e
   }
   if (!s.configured) {
-    const msg = 'Intervals.icu ist noch nicht eingerichtet: Secret INTERVALS_API_KEY in Supabase fehlt.'
+    const msg = 'Intervals.icu ist noch nicht eingerichtet: INTERVALS_API_KEY fehlt in den Server-Einstellungen (Coolify).'
     await setState({ busy: false, error: msg })
     throw new Error(msg)
   }

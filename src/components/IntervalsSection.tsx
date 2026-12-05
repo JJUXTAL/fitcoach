@@ -32,7 +32,7 @@ export default function IntervalsSection() {
     : st.busy
       ? 'Import läuft …'
       : st.configured === false
-        ? 'noch nicht eingerichtet (API-Schlüssel in Supabase fehlt)'
+        ? 'noch nicht eingerichtet (API-Schlüssel fehlt auf dem Server)'
         : st.connected
           ? `verbunden${st.lastSync ? ` · Import ${fmtDate(Date.parse(st.lastSync))}, ${fmtTime(Date.parse(st.lastSync))}` : ''}${st.lastImported != null ? ` · ${st.lastImported} Tage` : ''}`
           : st.error ?? 'Status wird geprüft …'

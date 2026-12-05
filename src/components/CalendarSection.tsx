@@ -2,8 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { CalendarPlus, Copy, RefreshCw } from 'lucide-react'
 import { db } from '../db'
-import { STRAVA_FUNCTION, SUPABASE_URL } from '../config'
-import { useSyncStatus } from '../lib/sync'
+import { apiUrl, useSyncStatus } from '../lib/sync'
 
 const newToken = () => Array.from(crypto.getRandomValues(new Uint8Array(20)), (b) => b.toString(16).padStart(2, '0')).join('')
 
@@ -14,7 +13,7 @@ export function CalendarSection() {
   const [copied, setCopied] = useState(false)
   if (cal === undefined) return null
   const token = (cal?.value as { token?: string } | undefined)?.token
-  const url = token ? `${SUPABASE_URL}/functions/v1/${STRAVA_FUNCTION}?action=ics&token=${token}` : null
+  const url = token ? new URL(apiUrl(`/api/ics?token=${token}`), location.href).href : null
   const row = 'flex min-h-[48px] w-full items-center gap-3 px-4 text-left text-accent active:bg-card2'
 
   if (!sync.session) return <p className="px-4 py-3 text-[13px] text-ink3">Für das Kalender-Abo bitte unter „Synchronisation“ anmelden.</p>

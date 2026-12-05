@@ -1,0 +1,16 @@
+{
+  "name": "fitcoach-server",
+  "private": true,
+  "type": "module",
+  "description": "FitCoach-Server: liefert die App aus, Abgleich, Anmeldung, Strava, Intervals.icu, Chat, Kalender-Abo",
+  "engines": { "node": ">=23.6" },
+  "scripts": {
+    "start": "node src/index.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "@hono/node-server": "^2.1.11",
+    "hono": "^4.13.23",
+    "postgres": "^4.2.0"
+  }
+}

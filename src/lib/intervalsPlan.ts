@@ -46,10 +46,10 @@ export function useZwiftSent(id: string): ZwiftSent | null | undefined {
 
 function friendly(e: unknown): Error {
   const msg = (e as Error).message
-  return new Error(/Unbekannte Aktion/.test(msg) ? 'Die Supabase-Funktion ist veraltet – bitte bright-responder neu deployen.' : msg)
+  return new Error(/Unbekannte Aktion/.test(msg) ? 'Der Server ist veraltet – bitte in Coolify neu deployen.' : msg)
 }
 
-const NOT_CONFIGURED = 'Intervals.icu ist nicht eingerichtet: Secret INTERVALS_API_KEY in Supabase fehlt.'
+const NOT_CONFIGURED = 'Intervals.icu ist nicht eingerichtet: INTERVALS_API_KEY fehlt in den Server-Einstellungen (Coolify).'
 
 export async function sendSessionToZwift(x: PlannedSession, ftp: number) {
   const w = workout(x, ftp)
